@@ -182,6 +182,21 @@ config :phoenix, :json_library, Jason
 # filtered too; what it costs is the other answers in that log line.
 config :phoenix, :filter_parameters, ["password", "token", "responses"]
 
+# The GraphQL endpoint (`StatifierExamplesWeb.Schema`). riddler_graphql
+# reads these when it compiles: the Journeys it serves are stepped by the
+# host module and checked by the access module the Journey page uses, and
+# the actor is read from the Absinthe context under its default key,
+# `:riddler_actor`. No `:draft` is named; the schema's moduledoc says why.
+config :riddler_graphql,
+  host: StatifierExamplesWeb.JourneyHost,
+  access: StatifierExamplesWeb.JourneyAccess
+
+# Absinthe logs every document it runs with its variables, at debug. A
+# `submitJourney` carries the visitor's responses as a variable, and one
+# of them may answer a secret question, so Absinthe's own log is off;
+# the route's dispatch log is off too (the router's `log: false`).
+config :absinthe, log: false
+
 # OpenTelemetry. `opentelemetry_statifier` brings only the API, so the SDK's
 # exporter is this app's choice - and the default choice is none. An example
 # app that shipped an OTLP exporter on by default would spend every boot

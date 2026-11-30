@@ -914,6 +914,19 @@ defmodule StatifierExamples.MixProject do
       # requirements here already admit.
       {:riddler_live_view, "~> 0.2.0"},
 
+      # The GraphQL endpoint: `StatifierExamplesWeb.Schema` is this app's
+      # own Absinthe schema, and it imports the Journey types and fields
+      # `riddler_graphql` ships into its own query and mutation, served by
+      # the same `StatifierExamplesWeb.JourneyHost` and
+      # `StatifierExamplesWeb.JourneyAccess` the Journey page uses.
+      # 0.1.0 is its first release; it asks for `absinthe ~> 1.12` and
+      # `riddler ~> 0.9`, which the requirements here admit. `absinthe` is
+      # named here because the schema module uses it directly, and
+      # `absinthe_plug` serves the schema at `/api/graphql`.
+      {:riddler_graphql, "~> 0.1.0"},
+      {:absinthe, "~> 1.12"},
+      {:absinthe_plug, "~> 1.5"},
+
       # Dev / test. The gate is ex_quality's; see `.quality.exs`.
       {:ex_quality, "~> 0.15", only: :dev, runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},

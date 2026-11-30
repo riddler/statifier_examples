@@ -15,6 +15,16 @@ defmodule StatifierExamplesWeb.Router do
     plug :accepts, ["json"]
   end
 
+  # The GraphQL endpoint's: the session the browser pages use, so the
+  # Absinthe context names the visitor they name, and the guard against a
+  # cross-site post (`StatifierExamplesWeb.GraphQLContext`).
+  pipeline :graphql do
+    plug :accepts, ["json"]
+    plug :fetch_session
+    plug StatifierExamplesWeb.Visitor
+    plug StatifierExamplesWeb.GraphQLContext
+  end
+
   scope "/", StatifierExamplesWeb do
     pipe_through :browser
 
@@ -47,8 +57,28 @@ defmodule StatifierExamplesWeb.Router do
     post "/card-applications", CardApplicationController, :create, log: false
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", StatifierExamplesWeb do
-  #   pipe_through :api
-  # end
+  # This app's own GraphQL schema, with the Journeys riddler_graphql
+  # serves imported into it (`StatifierExamplesWeb.Schema`). The dispatch
+  # is not logged: a submit's variables may carry a secret answer.
+  scope "/api" do
+    pipe_through :graphql
+
+    forward "/graphql", Absinthe.Plug, [schema: StatifierExamplesWeb.Schema], log: false
+  end
+
+  # GraphiQL over the same schema and the same session, in dev only.
+  if Application.compile_env(:statifier_examples, :dev_routes) do
+    pipeline :graphiql do
+      plug :fetch_session
+      plug StatifierExamplesWeb.Visitor
+      plug StatifierExamplesWeb.GraphQLContext, allow_get: true
+    end
+
+    scope "/api" do
+      pipe_through :graphiql
+
+      forward "/graphiql", Absinthe.Plug.GraphiQL, [schema: StatifierExamplesWeb.Schema],
+        log: false
+    end
+  end
 end
