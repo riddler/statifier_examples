@@ -58,12 +58,14 @@ defmodule StatifierExamplesWeb.Router do
   end
 
   # This app's own GraphQL schema, with the Journeys riddler_graphql
-  # serves imported into it (`StatifierExamplesWeb.Schema`). The dispatch
-  # is not logged: a submit's variables may carry a secret answer.
+  # serves imported into it (`StatifierExamplesWeb.Schema`), served by
+  # `StatifierExamplesWeb.GraphQLPlug`. The dispatch is not logged: a
+  # submit's variables may carry a secret answer.
   scope "/api" do
     pipe_through :graphql
 
-    forward "/graphql", Absinthe.Plug, [schema: StatifierExamplesWeb.Schema], log: false
+    forward "/graphql", StatifierExamplesWeb.GraphQLPlug, [schema: StatifierExamplesWeb.Schema],
+      log: false
   end
 
   # GraphiQL over the same schema and the same session, in dev only.

@@ -6,8 +6,8 @@ defmodule StatifierExamplesWeb.Schema do
 
   ## What is the app's own
 
-  The `Branch` type, the `branches` query and a `JSON` scalar are this
-  app's. `branches` answers the branches the asking visitor is librarian
+  The `Branch` type, the `branches` query and the `JSON` scalar
+  (`StatifierExamplesWeb.Schema.JSON`) are this app's. `branches` answers the branches the asking visitor is librarian
   of, each with the setups a branch can run
   (`StatifierExamples.Library.Setups`), read from what the app already
   ships; nothing is stored for it. A visitor who is no librarian gets an
@@ -37,17 +37,13 @@ defmodule StatifierExamplesWeb.Schema do
 
   alias StatifierExamplesWeb.Schema.Branches
 
+  import_types StatifierExamplesWeb.Schema.JSON
+
   import_types RiddlerGraphQL.Types.JSON
   import_types RiddlerGraphQL.Types.Answer
   import_types RiddlerGraphQL.Types.Finding
   import_types RiddlerGraphQL.Types.Scope
   import_types RiddlerGraphQL.Types.Journey
-
-  @desc "A JSON value, carried as it is: this app's own scalar."
-  scalar :json, name: "JSON" do
-    serialize &Function.identity/1
-    parse &Branches.parse_json/1
-  end
 
   @desc "A branch library of the network."
   object :branch do
