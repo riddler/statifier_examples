@@ -1,14 +1,12 @@
 defmodule StatifierExamplesWeb.Schema.Branches do
   @moduledoc """
-  The resolver of `StatifierExamplesWeb.Schema`'s `branches` query, and the
-  parse of its `JSON` scalar.
+  The resolver of `StatifierExamplesWeb.Schema`'s `branches` query.
 
   The branches are the ones the asking actor holds a branch scope of, as
   `StatifierExamplesWeb.JourneyAccess.scopes/1` lists them, so the query
   and the Journey fields beside it read who is asking the same way.
   """
 
-  alias Absinthe.Blueprint.Input
   alias Riddler.Journey.Scope
   alias StatifierExamples.Library.Setups
   alias StatifierExamplesWeb.JourneyAccess
@@ -33,21 +31,6 @@ defmodule StatifierExamplesWeb.Schema.Branches do
 
     {:ok, branches}
   end
-
-  @doc """
-  Reads a `JSON` input: a string holding JSON text, decoded, or null.
-  Anything else is refused.
-  """
-  @spec parse_json(Input.String.t() | Input.Null.t() | term()) :: {:ok, term()} | :error
-  def parse_json(%Input.String{value: text}) do
-    case Jason.decode(text) do
-      {:ok, value} -> {:ok, value}
-      {:error, _reason} -> :error
-    end
-  end
-
-  def parse_json(%Input.Null{}), do: {:ok, nil}
-  def parse_json(_other), do: :error
 
   @spec setups() :: [setup()]
   defp setups do
