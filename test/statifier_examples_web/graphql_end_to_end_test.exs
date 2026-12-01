@@ -57,6 +57,15 @@ defmodule StatifierExamplesWeb.GraphQLEndToEndTest do
   #{@answer}
   """
 
+  @draft """
+  query Draft($id: ID!, $draft: RiddlerJSON) {
+    journey(id: $id, draft: $draft) {
+      __typename
+      ... on JourneyScreen { screen { key } elements }
+    }
+  }
+  """
+
   # The responses travel as a variable named `details`, which the filtered
   # parameters (`config :phoenix, :filter_parameters`) do not name, so a
   # log line of the request's parameters would not hide them.
@@ -120,6 +129,9 @@ defmodule StatifierExamplesWeb.GraphQLEndToEndTest do
       "details" => responses
     })
   end
+
+  defp draft(conn, journey, responses),
+    do: graphql(conn, @draft, %{"id" => journey, "draft" => responses})
 
   defp back(conn, journey, screen),
     do: graphql(conn, @back, %{"journey" => journey, "screen" => screen})
@@ -385,6 +397,38 @@ defmodule StatifierExamplesWeb.GraphQLEndToEndTest do
            } = finding
 
     assert on(read(conn, journey)) == "patron_details"
+  end
+
+  # The draft the `journey` query carries is the visitor's unsent responses,
+  # laid over what the chart holds: the plan screen shows the personal plan's
+  # button for one seat and the business plan's for more, a condition on the
+  # same screen, so a draft of one seat answers the personal button alone.
+  # Reading with a draft steps and stores nothing.
+  #
+  # Sabotage: made `JourneyHost.present_draft/2` answer the screen without
+  # the draft. The personal button was not drawn and this went red on it.
+  test "a draft answers the screen's same-screen condition over the endpoint, and steps nothing" do
+    conn = patron("P-1001")
+
+    assert %{"data" => %{"startJourney" => %{"journey" => journey}}} =
+             start(conn, "signup_path", %{"kind" => "open", "id" => "signup"})
+
+    account = %{"first_name" => "Ada", "email" => "ada@example.com"}
+    assert on(submit(conn, journey, "account", "account_submitted", account)) == "plan"
+
+    keys = fn payload ->
+      assert %{"data" => %{"journey" => %{"__typename" => "JourneyScreen"} = answer}} = payload
+      assert %{"screen" => %{"key" => "plan"}, "elements" => elements} = answer
+      Enum.map(elements, & &1["key"])
+    end
+
+    assert keys.(draft(conn, journey, %{"seats" => "1"})) |> Enum.member?("plan_personal")
+    refute keys.(draft(conn, journey, %{"seats" => "1"})) |> Enum.member?("plan_business")
+
+    assert keys.(draft(conn, journey, %{"seats" => "5"})) |> Enum.member?("plan_business")
+    refute keys.(draft(conn, journey, %{"seats" => "5"})) |> Enum.member?("plan_personal")
+
+    assert on(read(conn, journey)) == "plan"
   end
 
   # Sabotage: made the schema's query stop importing `:journey_queries`.

@@ -105,13 +105,13 @@ defmodule StatifierExamplesWeb.GraphQLTest do
     end
 
     # Mutation: the schema's query does not import_fields :journey_queries.
-    test "a draft is answered as not supported, since no draft function is configured" do
+    test "a draft is answered by the host's draft function, so it is not an unsupported draft" do
       conn = patron("P-1001")
 
       %{"data" => %{"startJourney" => %{"journey" => journey}}} =
         start(conn, "signup_path", "open", "signup")
 
-      assert %{"errors" => [%{"extensions" => %{"code" => "DRAFT_NOT_SUPPORTED"}}]} =
+      assert %{"data" => %{"journey" => %{"screen" => %{"key" => "account"}}}} =
                graphql(conn, @read, %{"id" => journey, "draft" => %{}})
     end
   end

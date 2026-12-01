@@ -27,10 +27,12 @@ defmodule StatifierExamplesWeb.Schema do
   `StatifierExamplesWeb.JourneyAccess`, the two modules the Journey page
   uses, named in `config/config.exs`. Who is asking is the actor
   `StatifierExamplesWeb.GraphQLContext` puts in the Absinthe context, from
-  the same session the Journey page reads. No draft function is
-  configured: the host's `re_present/2` takes the draft under a
-  `"responses"` key rather than as the bare object the package passes, so
-  a `journey` query with a `draft` is answered `DRAFT_NOT_SUPPORTED`.
+  the same session the Journey page reads. The draft function is the
+  host's `present_draft/2`, named in `config/config.exs`: a `journey` query
+  with a `draft` is answered the screen presented again with the draft's
+  responses laid over what the chart holds, as the Journey page's
+  `re_present/2` answers its own, which takes the draft under a
+  `"responses"` key.
   """
 
   use Absinthe.Schema

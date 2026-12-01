@@ -155,6 +155,26 @@ defmodule StatifierExamplesWeb.JourneyHostTest do
              JourneyHost.re_present(JourneyHost.journey(nil, "nobody"), %{"responses" => %{}})
   end
 
+  # `present_draft/2` takes the draft as the bare responses object, the
+  # shape riddler_graphql passes, and answers what `re_present/2` answers
+  # for the same draft under its `"responses"` key.
+  test "present_draft takes the bare draft and answers as re_present does" do
+    journey = on_plan()
+
+    assert {:ok, answer} = JourneyHost.present_draft(journey, %{"seats" => "1"})
+    assert "plan_personal" in keys(answer)
+    refute "plan_business" in keys(answer)
+
+    assert {:ok, ^answer} =
+             JourneyHost.re_present(journey, %{
+               "screen" => "plan",
+               "responses" => %{"seats" => "1"}
+             })
+
+    assert {:error, :no_such_journey} =
+             JourneyHost.present_draft(JourneyHost.journey(nil, "nobody"), %{})
+  end
+
   test "back steps the registration steps back, and refuses a request the moves do not offer" do
     opts = RegistrationSteps.options()
     {:ok, execution_id} = Journey.start("host-steps-#{System.unique_integer([:positive])}", opts)
