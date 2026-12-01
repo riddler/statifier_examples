@@ -309,7 +309,22 @@ defmodule StatifierExamplesWeb.JourneyHost do
   """
   @spec re_present(String.t(), %{required(String.t()) => term()}) ::
           {:ok, Riddler.Journey.answer()} | {:error, term()}
-  def re_present(journey, %{"responses" => draft}) when is_map(draft) do
+  def re_present(journey, %{"responses" => draft}) when is_map(draft),
+    do: present_draft(journey, draft)
+
+  @doc """
+  The screen the Journey named `journey` is on, presented again with the
+  bare `draft` (the responses object alone) laid over what the chart
+  holds: the function `riddler_graphql` calls for a `journey` query's
+  `draft` argument (`config/config.exs` names it). It is `re_present/2`'s
+  answer for a draft that is not wrapped under a `"responses"` key, and
+  like it sends nothing and writes nothing.
+
+  A Journey this module does not have is `{:error, :no_such_journey}`.
+  """
+  @spec present_draft(String.t(), %{required(String.t()) => term()}) ::
+          {:ok, Riddler.Journey.answer()} | {:error, term()}
+  def present_draft(journey, draft) when is_map(draft) do
     with {:ok, _path, _execution_id, {target, opts}} <- target(journey) do
       case Journey.present_draft(target, draft, opts) do
         {:ok, answer} -> {:ok, answer}

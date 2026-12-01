@@ -186,10 +186,12 @@ config :phoenix, :filter_parameters, ["password", "token", "responses"]
 # reads these when it compiles: the Journeys it serves are stepped by the
 # host module and checked by the access module the Journey page uses, and
 # the actor is read from the Absinthe context under its default key,
-# `:riddler_actor`. No `:draft` is named; the schema's moduledoc says why.
+# `:riddler_actor`. The `journey` query's `draft` is answered by the host's
+# `present_draft/2`, which takes the Journey and the bare responses object.
 config :riddler_graphql,
   host: StatifierExamplesWeb.JourneyHost,
-  access: StatifierExamplesWeb.JourneyAccess
+  access: StatifierExamplesWeb.JourneyAccess,
+  draft: {StatifierExamplesWeb.JourneyHost, :present_draft}
 
 # Absinthe logs every document it runs with its variables, at debug. A
 # `submitJourney` carries the visitor's responses as a variable, and one
