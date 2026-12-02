@@ -330,6 +330,283 @@ defmodule StatifierExamples.ScreenEditor.TryTest do
     end
   end
 
+  describe "a question's checks inside a container and across screens" do
+    # Sabotage: made Journey's checked/4 validate against the press's own
+    # responses instead of the root it builds; the standard card's
+    # household of one was refused and the {:ok, _} match went red, then
+    # reverted from a copy. Sabotage: made checks_by_key/1 skip a
+    # container's elements; the household of one on a family card was
+    # accepted and the :invalid match went red, then reverted from a copy.
+    # Sabotage: made put_checks/2 skip a container's elements; the same
+    # :invalid match went red, then reverted from a copy. Sabotage: put
+    # Validation's envelope back to version 1 under nodes; the same
+    # :invalid match went red, then reverted from a copy.
+    test "holds a question in a group to a check reading the earlier screen" do
+      family = start_household("family")
+
+      assert {:invalid, refused} =
+               Journey.submit(family.id, "household_given", household("1"), family.opts)
+
+      assert refused.findings == [{"household_size", "A family card is for two or more people."}]
+
+      assert [%Riddler.Finding{code: "check.family_household", element_key: "household_size"}] =
+               refused.refusals
+
+      assert {:ok, %{screen: %{key: "card_ready"}}} =
+               Journey.submit(family.id, "household_given", household("3"), family.opts)
+
+      standard = start_household("standard")
+
+      assert {:ok, %{screen: %{key: "card_ready"}}} =
+               Journey.submit(standard.id, "household_given", household("1"), standard.opts)
+    end
+
+    # Sabotage: made checks_by_key/1 skip a container's elements; the
+    # course end in the past was accepted and the :invalid match went red,
+    # then reverted from a copy. Sabotage: made Journey's checked/4
+    # validate against the press's own responses; the household check lost
+    # the card type and the findings match went red, then reverted from a
+    # copy.
+    test "holds a question in a variant's candidate to its check" do
+      student = start_household("student")
+      today = Keyword.put(student.opts, :today, ~D[2026-12-02])
+
+      {:ok, shown} = Journey.current(student.id, student.opts)
+      assert "course_end" in shown_keys(shown.nodes)
+
+      past = Map.put(household("1"), "course_end", "2026-06-30")
+
+      assert {:invalid, refused} = Journey.submit(student.id, "household_given", past, today)
+      assert refused.findings == [{"course_end", "A course cannot have ended already."}]
+
+      later = Map.put(household("1"), "course_end", "2027-06-30")
+
+      assert {:ok, %{screen: %{key: "card_ready"}}} =
+               Journey.submit(student.id, "household_given", later, today)
+    end
+
+    # Two questions sharing a key in a variant's two candidates, each with
+    # checks of its own, would leave checks_by_key/1 the last one's checks.
+    # Riddler refuses the document at admission, so neither Try.start/1
+    # nor a press over a started Journey ever reaches it. Sabotage: made
+    # Journey's screens_document/1 admit the document without validating
+    # it; Try.start/1 answered {:ok, _} and the :screens_document match
+    # went red, then reverted from a copy.
+    test "refuses two questions sharing a key across a variant's candidates" do
+      twice = household_document(duplicate_key: true)
+
+      assert {:error, {:screens_document, findings}} = Try.start(twice)
+
+      assert [%Riddler.Finding{code: "document.duplicate_key", element_key: "course_end"}] =
+               Enum.filter(findings, &(&1.code == "document.duplicate_key"))
+
+      started = start_household("student")
+      {:ok, walked} = Walk.screen_document(twice)
+
+      assert {:error, {:screens_document, pressed}} =
+               Journey.submit(
+                 started.id,
+                 "card_chosen",
+                 %{"card_type" => "student"},
+                 Keyword.put(started.opts, :screens, walked)
+               )
+
+      assert [%Riddler.Finding{element_key: "course_end"}] =
+               Enum.filter(pressed, &(&1.code == "document.duplicate_key"))
+    end
+  end
+
+  describe "a press over questions a group and a row nest" do
+    # Sabotage: put Validation's envelope back to version 1 under nodes;
+    # the press was accepted and the :invalid match went red, then
+    # reverted from a copy. Sabotage: made checks_by_key/1 skip a
+    # container's elements; the two required findings stood alone and the
+    # findings match went red, then reverted from a copy.
+    test "refuses each required and each checked question, in a group and in its row" do
+      {:ok, %{execution_id: id, opts: opts}} = Try.start(holder_document())
+      on_day = Keyword.put(opts, :today, ~D[2026-12-02])
+
+      wrong = %{"holder_age" => "3", "pickup_date" => "2026-11-30"}
+
+      assert {:invalid, refused} = Journey.submit(id, "holder_given", wrong, on_day)
+
+      assert refused.findings == [
+               {"holder_name", "is required"},
+               {"holder_age", "A card holder is five or older."},
+               {"pickup_branch", "is required"},
+               {"pickup_date", "A pickup date cannot be in the past."}
+             ]
+
+      right = %{
+        "holder_name" => "Rosa Okafor",
+        "holder_age" => "34",
+        "pickup_branch" => "Eastside",
+        "pickup_date" => "2026-12-09"
+      }
+
+      assert {:ok, %{screen: %{key: "card_ready"}}} =
+               Journey.submit(id, "holder_given", right, on_day)
+    end
+  end
+
+  # A patron registration document of one screen set out in a titled group
+  # holding a row, a required and a checked question at each depth, then
+  # the screen it leads to.
+  defp holder_document do
+    pickup_row =
+      container("row", "pickup_row", %{}, [
+        element("text_question", "pickup_branch", %{
+          "label" => "Collect it from",
+          "required" => true
+        }),
+        element("text_question", "pickup_date", %{
+          "label" => "On",
+          "format" => "date",
+          "checks" => [
+            "check.pickup_in_past: responses.pickup_date::date >= context.today::date => " <>
+              "A pickup date cannot be in the past."
+          ]
+        })
+      ])
+
+    holder =
+      screen("blk_try_holder", "card_holder", "The card holder", [
+        container("group", "holder_group", %{"title" => "Card holder"}, [
+          element("text_question", "holder_name", %{"label" => "Name", "required" => true}),
+          element("text_question", "holder_age", %{
+            "label" => "Age",
+            "format" => "integer",
+            "checks" => [
+              "check.holder_too_young: responses.holder_age::integer >= 5 => " <>
+                "A card holder is five or older."
+            ]
+          }),
+          pickup_row
+        ]),
+        element("button", "holder_next", %{"label" => "Continue", "outcome" => "holder_given"})
+      ])
+
+    ready =
+      screen("blk_try_ready", "card_ready", "Your card is ready", [
+        element("button", "ready_done", %{"label" => "Finish", "outcome" => "card_collected"})
+      ])
+
+    root =
+      Block.new("core.sequence", id: "blk_try_holder_root", slots: %{"body" => [holder, ready]})
+
+    Document.new(root, id: "doc_patron_card_holder")
+  end
+
+  # Starts the household document's Try and answers its first screen
+  # with `card_type`, landing on the household screen.
+  defp start_household(card_type) do
+    {:ok, %{execution_id: id, opts: opts}} = Try.start(household_document())
+
+    {:ok, %{screen: %{key: "household"}}} =
+      Journey.submit(id, "card_chosen", %{"card_type" => card_type}, opts)
+
+    %{id: id, opts: opts}
+  end
+
+  defp household(size), do: %{"household_size" => size}
+
+  defp shown_keys(nodes) do
+    Enum.flat_map(nodes, fn node ->
+      [node["key"] | shown_keys(Map.get(node, "elements", []))]
+    end)
+  end
+
+  # A patron registration document of two screens: the card the patron
+  # wants, then who will use it. The household size sits in a titled
+  # group, and its check reads the card chosen on the first screen; a
+  # student card's course end sits in a variant's first candidate, with a
+  # check against the host's today. `duplicate_key: true` gives the
+  # variant's default candidate a second question keyed `course_end`.
+  defp household_document(opts \\ []) do
+    card =
+      screen("blk_try_card", "card_choice", "Your card", [
+        element("choice_question", "card_type", %{
+          "label" => "Which card would you like?",
+          "select" => "one",
+          "required" => true,
+          "answer_options" => [
+            "standard=Standard card",
+            "family=Family card",
+            "student=Student card"
+          ]
+        }),
+        element("button", "card_next", %{"label" => "Continue", "outcome" => "card_chosen"})
+      ])
+
+    size =
+      element("text_question", "household_size", %{
+        "label" => "How many people will use the card?",
+        "format" => "integer",
+        "required" => true,
+        "checks" => [
+          "check.family_household: responses.card_type != 'family' or " <>
+            "responses.household_size::integer >= 2 => A family card is for two or more people."
+        ]
+      })
+
+    course_end =
+      element("text_question", "course_end", %{
+        "label" => "When does your course end?",
+        "format" => "date",
+        "condition" => "responses.card_type == 'student'",
+        "checks" => [
+          "check.course_ended: responses.course_end::date >= context.today::date => " <>
+            "A course cannot have ended already."
+        ]
+      })
+
+    default =
+      if Keyword.get(opts, :duplicate_key, false) do
+        %{
+          course_end
+          | id: "blk_try_course_end_again",
+            config:
+              course_end.config
+              |> Map.delete("condition")
+              |> Map.put("checks", [])
+        }
+      else
+        element("text", "standard_note", %{"text" => "Your card covers the whole household."})
+      end
+
+    household =
+      screen("blk_try_household", "household", "Who will use it", [
+        container("group", "household_group", %{"title" => "Your household"}, [size]),
+        container("variant", "card_terms", %{}, [course_end, default]),
+        element("button", "household_next", %{
+          "label" => "Continue",
+          "outcome" => "household_given"
+        })
+      ])
+
+    ready =
+      screen("blk_try_ready", "card_ready", "Your card is ready", [
+        element("text", "ready_text", %{"text" => "Collect it at any branch."}),
+        element("button", "ready_done", %{"label" => "Finish", "outcome" => "card_collected"})
+      ])
+
+    root =
+      Block.new("core.sequence",
+        id: "blk_try_household_root",
+        slots: %{"body" => [card, household, ready]}
+      )
+
+    Document.new(root, id: "doc_patron_household")
+  end
+
+  defp container(type, key, config, elements) do
+    Block.new("myapp.screens." <> type,
+      id: "blk_try_" <> key,
+      config: Map.put(config, "key", key),
+      slots: %{"elements" => elements}
+    )
+  end
+
   # A patron registration block document authored in the screen palette:
   # the card the patron wants and the lending rules, then a welcome.
   defp registration do

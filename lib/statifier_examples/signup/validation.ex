@@ -22,6 +22,16 @@ defmodule StatifierExamples.Signup.Validation do
   `condition` still on one is dropped before riddler sees it, because the
   caller has already decided the node is on the screen.
 
+  A `group` or a `row` among them is checked through: the nodes go to
+  riddler as a version 2 screen, under `elements`, which is the version
+  that knows the two containers, so a question a container nests is held
+  to its `required`, its `format` and its `checks` as a question beside it
+  would be. Wrapped as a version 1 screen they were not: riddler checked
+  no question inside a container, and such a press was accepted.
+  The nodes are read as resolved nodes are spelled, children under
+  `elements`, and a resolved screen holds no variant, so every condition
+  is dropped at every depth.
+
   ## The rules, and the one this app keeps for itself
 
   `required` and `format` are what riddler checks a `text_question` for. A
@@ -171,7 +181,7 @@ defmodule StatifierExamples.Signup.Validation do
   @spec refusals([Screens.node_doc()], %{optional(String.t()) => term()}, map()) ::
           [Finding.t()]
   defp refusals(nodes, responses, context) do
-    Enum.each(nodes, &known_format!/1)
+    nodes |> leaves() |> Enum.each(&known_format!/1)
 
     document = admit!(nodes)
     root = %{"responses" => responses, "context" => context}
@@ -211,16 +221,19 @@ defmodule StatifierExamples.Signup.Validation do
 
   defp known_format!(_not_a_text_question), do: :ok
 
+  # The nodes as one version 2 screen, the version that checks inside a
+  # `group` and a `row` (the moduledoc's "It checks what is on the screen,
+  # not what is in the document"), every condition dropped at every depth.
   @spec admit!([Screens.node_doc()]) :: Document.t()
   defp admit!(nodes) do
     envelope = %{
-      "schema_version" => 1,
+      "schema_version" => 2,
       "id" => "edoc_validated",
       "screens" => [
         %{
           "key" => @screen_key,
           "title" => @screen_key,
-          "nodes" => Enum.map(nodes, &Map.delete(&1, "condition"))
+          "elements" => Enum.map(nodes, &unconditioned/1)
         }
       ]
     }
@@ -235,10 +248,26 @@ defmodule StatifierExamples.Signup.Validation do
   # worded for the format its question asks for.
   @spec formats_by_key([Screens.node_doc()]) :: %{optional(String.t()) => String.t()}
   defp formats_by_key(nodes) do
-    for %{"type" => "text_question", "key" => key, "format" => format} <- nodes,
+    for %{"type" => "text_question", "key" => key, "format" => format} <- leaves(nodes),
         into: %{},
         do: {key, format}
   end
+
+  # The nodes with what a `group` or a `row` nests in among them, at any
+  # depth.
+  @spec leaves([Screens.node_doc()]) :: [Screens.node_doc()]
+  defp leaves(nodes) do
+    Enum.flat_map(nodes, fn
+      %{"elements" => inner} = node when is_list(inner) -> [node | leaves(inner)]
+      node -> [node]
+    end)
+  end
+
+  @spec unconditioned(Screens.node_doc()) :: Screens.node_doc()
+  defp unconditioned(%{"elements" => inner} = node) when is_list(inner),
+    do: node |> Map.delete("condition") |> Map.put("elements", Enum.map(inner, &unconditioned/1))
+
+  defp unconditioned(node), do: Map.delete(node, "condition")
 
   @spec pair(Finding.t(), %{optional(String.t()) => String.t()}) :: finding()
   defp pair(%Finding{element_key: key, message: message} = finding, formats),
