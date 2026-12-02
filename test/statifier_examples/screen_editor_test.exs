@@ -14,7 +14,9 @@ defmodule StatifierExamples.ScreenEditorTest do
   doctest StatifierExamples.ScreenEditor.ChoiceQuestion
   doctest StatifierExamples.ScreenEditor.TextQuestion
 
-  @element_types ~w(heading text text_question choice_question boolean_question secret_question button variant image divider link)
+  @element_types ~w(heading text text_question choice_question boolean_question secret_question button variant image divider link group row)
+
+  @containers ~w(myapp.screens.screen myapp.screens.variant myapp.screens.group myapp.screens.row)
 
   describe "the palette" do
     test "registers the screen and every element type under the document's own names" do
@@ -38,22 +40,34 @@ defmodule StatifierExamples.ScreenEditorTest do
     # "options"; the field-name assertion went red, then reverted.
     test "spells each field as the screen document does" do
       assert fields("screen") == ~w(key title)
-      assert fields("heading") == ~w(key condition level text)
-      assert fields("text") == ~w(key condition text)
+      assert fields("heading") == ~w(key condition weight level text)
+      assert fields("text") == ~w(key condition weight text)
 
       assert fields("text_question") ==
-               ~w(key condition label placeholder help required format pattern min max style step checks)
+               ~w(key condition weight label placeholder help required format pattern min max style step checks)
 
       assert fields("choice_question") ==
-               ~w(key condition label select answer_options option_descriptions style help default required min_selections max_selections checks)
+               ~w(key condition weight label select answer_options option_descriptions style help default required min_selections max_selections checks)
 
-      assert fields("boolean_question") == ~w(key condition label help required checks)
-      assert fields("secret_question") == ~w(key condition label help required checks)
-      assert fields("button") == ~w(key condition label outcome writes style validates)
-      assert fields("variant") == ~w(key condition)
-      assert fields("image") == ~w(key condition src alt size fit)
-      assert fields("divider") == ~w(key condition)
-      assert fields("link") == ~w(key condition label href style)
+      assert fields("boolean_question") == ~w(key condition weight label help required checks)
+      assert fields("secret_question") == ~w(key condition weight label help required checks)
+      assert fields("button") == ~w(key condition weight label outcome writes style validates)
+      assert fields("variant") == ~w(key condition weight)
+      assert fields("image") == ~w(key condition weight src alt size fit)
+      assert fields("divider") == ~w(key condition weight)
+      assert fields("link") == ~w(key condition weight label href style)
+      assert fields("group") == ~w(key condition weight title style)
+      assert fields("row") == ~w(key condition weight align justify)
+    end
+
+    # Sabotage: took "space_between" out of the row's justify choices; the
+    # justify assertion went red, then reverted from a copy.
+    test "offers riddler's closed align and justify values on a row" do
+      assert %{type: {:select, aligns}} = field("row", "align")
+      assert Enum.map(aligns, &elem(&1, 0)) == ["" | ~w(start center end stretch)]
+
+      assert %{type: {:select, justifies}} = field("row", "justify")
+      assert Enum.map(justifies, &elem(&1, 0)) == ["" | ~w(start center end space_between)]
     end
 
     test "requires no style of a button, and a select of a choice question" do
@@ -62,11 +76,11 @@ defmodule StatifierExamples.ScreenEditorTest do
       assert Enum.map(selects, &elem(&1, 0)) == ["one", "many"]
     end
 
-    test "gives a screen and a variant an elements slot, and no element any other" do
+    test "gives a screen, a variant, a group and a row an elements slot, and no element any other" do
       for {name, module} <- ScreenEditor.registrations() do
         slots = Enum.map(module.slots(%{}), &elem(&1, 0))
 
-        if name in ["myapp.screens.screen", "myapp.screens.variant"],
+        if name in @containers,
           do: assert(slots == ["elements"]),
           else: assert(slots == [])
       end
@@ -94,13 +108,16 @@ defmodule StatifierExamples.ScreenEditorTest do
 
     # Sabotage: took "slider" out of the text question's style candidates;
     # the text question assertion went red, then reverted from a copy.
-    test "offers riddler's hint names for a text question, an image and a link" do
+    # Sabotage: took "plain" out of the group's style candidates; the group
+    # assertion went red, then reverted from a copy.
+    test "offers riddler's hint names for a text question, an image, a link and a group" do
       candidates = ScreenEditor.field_candidates()
 
       assert names(candidates, "text_question", "style") == ~w(multiline slider stepper)
       assert names(candidates, "image", "size") == ~w(icon avatar small medium large banner)
       assert names(candidates, "image", "fit") == ~w(contain cover)
       assert names(candidates, "link", "style") == ~w(inline button)
+      assert names(candidates, "group", "style") == ~w(card plain)
     end
 
     # Sabotage: dropped "time" from the text question's format choices;
@@ -248,6 +265,27 @@ defmodule StatifierExamples.ScreenEditorTest do
         assert {:error, [{"checks", _}]} =
                  validate("text_question", Map.put(question, "checks", rows))
       end
+    end
+
+    # Sabotage: made weight_findings/1 answer [] for every weight; the "0"
+    # and "wide" cases validated :ok, then reverted from a copy.
+    test "holds a weight to a number above zero, or blank, on any element" do
+      assert :ok = validate("text", %{"key" => "intro", "text" => "Hi", "weight" => "1.5"})
+      assert :ok = validate("group", %{"key" => "address", "weight" => ""})
+
+      for weight <- ["0", "-1", "wide"] do
+        assert {:error, [{"weight", _}]} =
+                 validate("text", %{"key" => "intro", "text" => "Hi", "weight" => weight})
+      end
+    end
+
+    # Sabotage: made the row's validate_config/1 skip the justify check;
+    # the refusal match went red, then reverted from a copy.
+    test "holds a row's align and justify to riddler's values" do
+      assert :ok = validate("row", %{"key" => "line", "align" => "end", "justify" => ""})
+
+      assert {:error, [{"align", _}, {"justify", _}]} =
+               validate("row", %{"key" => "line", "align" => "top", "justify" => "around"})
     end
 
     test "parses the option rows a walk reads" do

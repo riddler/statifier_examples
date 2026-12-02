@@ -199,6 +199,47 @@ defmodule StatifierExamples.ScreenEditor.WalkTest do
                Riddler.Screens.validate_screen(document, "patron_details", root.("1990-04-17"))
     end
 
+    # Sabotage: made the container clause of walk_element/1 write a weight
+    # on a group; the address group's match went red, then reverted from a
+    # copy.
+    test "sets the patron's address out in a titled group holding a row" do
+      {:ok, walked} = Walk.screen_document(registration())
+      [details, _card] = walked["screens"]
+
+      assert Enum.map(details["elements"], & &1["key"]) ==
+               ~w(library_logo details_heading details_intro first_name email address_group age birth_date details_divider library_pin details_continue)
+
+      assert Enum.find(details["elements"], &(&1["key"] == "address_group")) == %{
+               "type" => "group",
+               "key" => "address_group",
+               "title" => "Your address",
+               "style" => "card",
+               "elements" => [
+                 %{
+                   "type" => "row",
+                   "key" => "address_row",
+                   "align" => "end",
+                   "elements" => [
+                     %{
+                       "type" => "text_question",
+                       "key" => "city",
+                       "label" => "Town or city",
+                       "placeholder" => "Riverbend",
+                       "weight" => 2
+                     },
+                     %{
+                       "type" => "text_question",
+                       "key" => "postal_code",
+                       "label" => "Postal code",
+                       "placeholder" => "RB4 2LT",
+                       "weight" => 1
+                     }
+                   ]
+                 }
+               ]
+             }
+    end
+
     test "is a document the screen palette authors, with no finding" do
       document = registration()
       schema = ScreenEditor.palette() |> Schema.for_palette() |> ExJsonSchema.Schema.resolve()
@@ -211,6 +252,75 @@ defmodule StatifierExamples.ScreenEditor.WalkTest do
 
       assert [] == Palette.preflight(ScreenEditor.palette(), [document])
       assert {:ok, _compiled} = Compiler.compile(document, ScreenEditor.palette())
+    end
+  end
+
+  describe "a group and a row" do
+    # Sabotage: dropped "myapp.screens.row" from the walk's containers; the
+    # walk answered the row with no elements and riddler refused it, then
+    # reverted from a copy.
+    test "nest a question in each, and write align, justify and weight" do
+      question = fn key -> element("text_question", key, %{"label" => key}) end
+
+      row =
+        container("row", "names", %{"align" => "center", "justify" => "space_between"}, [
+          weighted(question.("first_name"), "1"),
+          weighted(question.("family_name"), "2.5")
+        ])
+
+      group = container("group", "about", %{"title" => "About you"}, [question.("email"), row])
+
+      {:ok, walked} = Walk.screen_document(one_screen([group]))
+
+      assert [
+               %{
+                 "type" => "group",
+                 "key" => "about",
+                 "title" => "About you",
+                 "elements" => [
+                   %{"type" => "text_question", "key" => "email"} = email,
+                   %{
+                     "type" => "row",
+                     "key" => "names",
+                     "align" => "center",
+                     "justify" => "space_between",
+                     "elements" => [
+                       %{"key" => "first_name", "weight" => 1},
+                       %{"key" => "family_name", "weight" => 2.5}
+                     ]
+                   } = walked_row
+                 ]
+               } = walked_group
+             ] = walked |> Map.fetch!("screens") |> hd() |> Map.fetch!("elements")
+
+      refute Map.has_key?(walked_group, "weight")
+      refute Map.has_key?(walked_row, "weight")
+      refute Map.has_key?(email, "weight")
+      assert {:ok, %Riddler.Screens.Document{}} = Screens.admit(walked)
+    end
+
+    # Sabotage: made weight/1 drop the weight from the element; riddler
+    # found nothing on the weight and this went red, then reverted from a
+    # copy.
+    test "a weight off a row's child is refused by riddler, as riddler says" do
+      inside = weighted(element("text_question", "city", %{"label" => "City"}), "2")
+      group = container("group", "address", %{"title" => "Your address"}, [inside])
+
+      {:ok, walked} = Walk.screen_document(one_screen([group]))
+
+      assert {:error, findings} = Screens.admit(walked)
+
+      assert [%Riddler.Finding{code: "document.weight_outside_row", element_key: "city"}] =
+               Enum.filter(findings, &(&1.field == "weight"))
+    end
+
+    # Sabotage: made weight/1 pass a weight through as its text; the walk
+    # answered :ok and this went red, then reverted from a copy.
+    test "a weight it cannot read" do
+      block = weighted(element("text", "intro", %{"text" => "Hi"}), "wide")
+
+      assert {:error, [{"blk_walk_intro", message}]} = Walk.screen_document(one_screen([block]))
+      assert message =~ "weight"
     end
   end
 
@@ -461,6 +571,17 @@ defmodule StatifierExamples.ScreenEditor.WalkTest do
       slots: %{"elements" => elements}
     )
   end
+
+  defp container(type, key, config, elements) do
+    Block.new("myapp.screens." <> type,
+      id: "blk_walk_" <> key,
+      config: Map.put(config, "key", key),
+      slots: %{"elements" => elements}
+    )
+  end
+
+  defp weighted(%Block{config: config} = block, weight),
+    do: %{block | config: Map.put(config, "weight", weight)}
 
   defp element(type, key, config) do
     Block.new("myapp.screens." <> type,

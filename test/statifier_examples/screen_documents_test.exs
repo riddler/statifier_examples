@@ -45,6 +45,22 @@ defmodule StatifierExamples.ScreenDocumentsTest do
     end)
   end
 
+  # The keys a presented tree answers to a client naming no set, in
+  # order: a group and a row replaced by their children, a titled group's
+  # title first as a heading under the group's key.
+  defp flattened(elements) do
+    Enum.flat_map(elements, fn
+      %{"type" => "group", "elements" => inner} = group ->
+        if(group["title"], do: [group["key"]], else: []) ++ flattened(inner)
+
+      %{"type" => "row", "elements" => inner} ->
+        flattened(inner)
+
+      element ->
+        [element["key"]]
+    end)
+  end
+
   # The version each document is at: the signup fixture stays at 1, and
   # every other screens document, the walked one included, is at 2.
   defp version("signup_" <> _name), do: 1
@@ -98,9 +114,24 @@ defmodule StatifierExamples.ScreenDocumentsTest do
         assert Enum.filter(shown, &(&1 in always)) == always,
                "#{name}'s #{screen["key"]} drops or reorders an unconditional element"
 
+        # A client naming the set that holds group and row is handed the
+        # tree; one naming no set is handed it flattened, a titled group's
+        # title first as a heading under the group's key.
+        {:ok, tree} =
+          Riddler.Journey.present(
+            admitted,
+            {:screen, screen["key"], %{"supports" => ["riddler.screens/2"]}},
+            %{}
+          )
+
+        assert Enum.map(tree["screen"]["elements"], & &1["key"]) == shown
+        refute Map.has_key?(tree["screen"], "nodes")
+
         {:ok, answer} = Riddler.Journey.present(admitted, {:screen, screen["key"]}, %{})
 
-        assert Enum.map(answer["screen"]["elements"], & &1["key"]) == shown
+        assert Enum.map(answer["screen"]["elements"], & &1["key"]) ==
+                 flattened(tree["screen"]["elements"])
+
         refute Map.has_key?(answer["screen"], "nodes")
       end
     end

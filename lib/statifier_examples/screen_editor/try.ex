@@ -44,6 +44,7 @@ defmodule StatifierExamples.ScreenEditor.Try do
   alias StatifierExamples.Signup.{Journey, Screen, Validation}
 
   @questions ["text_question", "choice_question", "boolean_question", "secret_question"]
+  @containers ["variant", "group", "row"]
 
   # The root every handler captures under, declared because an assign to a
   # root nothing declares raises error.execution rather than writing it.
@@ -192,13 +193,14 @@ defmodule StatifierExamples.ScreenEditor.Try do
     end
   end
 
-  # A screen's elements with every variant's candidates in among them, since
-  # whichever candidate a reader is shown, its questions and buttons are the
-  # screen's.
+  # A screen's elements with every container's elements in among them: a
+  # variant's candidates, since whichever candidate a reader is shown, its
+  # questions and buttons are the screen's, and what a group or a row
+  # nests, which the screen shows.
   @spec flatten([map()]) :: [map()]
   defp flatten(elements) do
     Enum.flat_map(elements, fn
-      %{"type" => "variant", "elements" => inner} -> flatten(inner)
+      %{"type" => type, "elements" => inner} when type in @containers -> flatten(inner)
       element -> [element]
     end)
   end

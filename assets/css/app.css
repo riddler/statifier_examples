@@ -9,6 +9,10 @@
    after it so that a tie there goes ours - which is the load order
    deps/statifier_blocks/docs/theming.md asks for. */
 @import "../../deps/statifier_blocks/assets/css/statifier_blocks.css";
+/* riddler_live_view's opt-in stylesheet: a row's elements side by side on
+   the Journey page, a weighted element's share of the row, and the row
+   stacked on a narrow viewport. It sets nothing but a row's layout. */
+@import "../../deps/riddler_live_view/priv/static/riddler_live_view.css";
 @source "../css";
 @source "../js";
 @source "../../lib/statifier_examples_web";

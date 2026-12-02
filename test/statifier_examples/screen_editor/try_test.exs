@@ -173,6 +173,30 @@ defmodule StatifierExamples.ScreenEditor.TryTest do
       refute Map.has_key?(card, :refusals)
     end
 
+    # Sabotage: made flatten/1 open a variant's candidates alone; the
+    # details screen's capture lost the city and the postal code, and the
+    # collected match went red, then reverted from a copy.
+    test "captures the questions a group and its row nest" do
+      {:ok, document} =
+        "priv/fixtures/patron_registration_screens.json" |> File.read!() |> Document.from_json()
+
+      {:ok, %{execution_id: execution_id, opts: opts}} = Try.start(document)
+
+      details = %{
+        "first_name" => "Rosa",
+        "email" => "rosa@example.com",
+        "city" => "Riverbend",
+        "postal_code" => "RB4 2LT",
+        "age" => "34",
+        "library_pin" => "1234"
+      }
+
+      assert {:ok, card} = Journey.submit(execution_id, "details_submitted", details, opts)
+
+      assert %{key: "card_choice"} = card.screen
+      assert %{"city" => "Riverbend", "postal_code" => "RB4 2LT"} = card.responses
+    end
+
     # Sabotage: made submit/4 take the context the press carries when it
     # carries one; the press was accepted and the :invalid match
     # went red, then reverted from a copy. Sabotage: made the default

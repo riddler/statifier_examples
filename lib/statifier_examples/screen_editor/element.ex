@@ -4,7 +4,7 @@ defmodule StatifierExamples.ScreenEditor.Element do
   fields every element of a screen document carries, the checks on them,
   and the chart an element compiles to.
 
-  ## The two common fields
+  ## The common fields
 
   `key` names the element, and it is required and key-shaped - a lowercase
   letter, then lowercase letters, digits and underscores - because a
@@ -15,14 +15,26 @@ defmodule StatifierExamples.ScreenEditor.Element do
   them, so the walk from a block document to a screen document copies a
   field rather than renaming it.
 
+  `weight` is optional too: the share of a row's length the element asks
+  for, beside its siblings in the row (`StatifierExamples.ScreenEditor.Row`).
+  It is written as text, because the editor's field types have no number
+  that admits a fraction, and the walk turns it into a number. The editor
+  holds it to being a number above zero. Whether the element sits in a row
+  is a question of where it was placed, which a block's own config cannot
+  answer, so a weight on an element that is not a row's is refused by
+  riddler when the walked document is admitted, as riddler says
+  (`document.weight_outside_row`).
+
   ## What an element compiles to
 
   The blocks editor compiles every document it holds for its findings pane,
   and a screen document is not a chart: nothing executes a screen's
   elements in order. So an element compiles to an inert state that is
   entered and done at once, and a container
-  (`StatifierExamples.ScreenEditor.Screen` and
-  `StatifierExamples.ScreenEditor.Variant`) compiles to its elements in
+  (`StatifierExamples.ScreenEditor.Screen`,
+  `StatifierExamples.ScreenEditor.Variant`,
+  `StatifierExamples.ScreenEditor.Group` and
+  `StatifierExamples.ScreenEditor.Row`) compiles to its elements in
   document order. What the pane then reports is what an author can act on:
   a field a type refuses, a slot arity the document breaks. The chart
   itself is never run; the screen editor's profile mounts the editor with
@@ -38,16 +50,36 @@ defmodule StatifierExamples.ScreenEditor.Element do
   @check_code ~r/\Acheck(\.[a-z][a-z0-9_]*)+\z/
 
   @doc """
-  The `key` and `condition` field declarations, in that order, ahead of a
-  type's own fields.
+  The `key`, `condition` and `weight` field declarations, in that order,
+  ahead of a type's own fields.
   """
   @spec common_fields() :: [BlockType.field_decl()]
   def common_fields do
     [
       field("key", :string, "Key", true, ""),
-      field("condition", :expression, "Show when", false, "")
+      field("condition", :expression, "Show when", false, ""),
+      field("weight", :string, "Weight in a row", false, "")
     ]
   end
+
+  @doc """
+  Whether `value` is a weight: text that reads as a number above zero.
+
+      iex> StatifierExamples.ScreenEditor.Element.weight?("1.5")
+      true
+
+      iex> StatifierExamples.ScreenEditor.Element.weight?("0")
+      false
+  """
+  @spec weight?(term()) :: boolean()
+  def weight?(value) when is_binary(value) do
+    case Float.parse(value) do
+      {number, ""} -> number > 0
+      _not_a_number -> false
+    end
+  end
+
+  def weight?(_value), do: false
 
   @doc "A field declaration in the shape `config_schema/1` answers."
   @spec field(String.t(), BlockType.field_type(), String.t(), boolean(), Block.json()) ::
@@ -79,7 +111,7 @@ defmodule StatifierExamples.ScreenEditor.Element do
   """
   @spec validate(Block.config(), [BlockType.finding()]) :: :ok | {:error, [BlockType.finding()]}
   def validate(config, checks) do
-    case key_findings(config) ++ checks do
+    case key_findings(config) ++ weight_findings(Map.get(config, "weight")) ++ checks do
       [] -> :ok
       findings -> {:error, findings}
     end
@@ -192,6 +224,15 @@ defmodule StatifierExamples.ScreenEditor.Element do
   @doc "A container's elements, in document order."
   @spec emit_elements(Context.t()) :: {:ok, StatifierBlocks.Emission.t()}
   def emit_elements(context), do: Emit.ordered(context, Context.children(context, "elements"))
+
+  @spec weight_findings(term()) :: [BlockType.finding()]
+  defp weight_findings(blank) when blank in [nil, ""], do: []
+
+  defp weight_findings(weight) do
+    if weight?(weight),
+      do: [],
+      else: [{"weight", "a weight is a number above zero, or blank for none"}]
+  end
 
   @spec key_findings(Block.config()) :: [BlockType.finding()]
   defp key_findings(config) do

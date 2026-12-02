@@ -4,7 +4,7 @@
   "revision": 1,
   "metadata": {
     "name": "Riverbend Public Library patron registration screens",
-    "description": "The two screens a new patron fills in to register for a library card: their details, then the card they want and the lending rules. A block document in the screen editor's palette; StatifierExamples.ScreenEditor.Walk answers the screen document it holds.",
+    "description": "The two screens a new patron fills in to register for a library card: their details and address, then the card they want and the lending rules. A block document in the screen editor's palette; StatifierExamples.ScreenEditor.Walk answers the screen document it holds.",
     "domain": "library"
   },
   "root": {
@@ -75,6 +75,55 @@
                   "help": "We write here when a hold is ready and before a loan is due.",
                   "required": true,
                   "format": "email"
+                }
+              },
+              {
+                "type": "myapp.screens.group",
+                "id": "blk_prs_address",
+                "type_version": 1,
+                "config": {
+                  "key": "address_group",
+                  "title": "Your address",
+                  "style": "card"
+                },
+                "slots": {
+                  "elements": [
+                    {
+                      "type": "myapp.screens.row",
+                      "id": "blk_prs_address_row",
+                      "type_version": 1,
+                      "config": {
+                        "key": "address_row",
+                        "align": "end"
+                      },
+                      "slots": {
+                        "elements": [
+                          {
+                            "type": "myapp.screens.text_question",
+                            "id": "blk_prs_city",
+                            "type_version": 1,
+                            "config": {
+                              "key": "city",
+                              "label": "Town or city",
+                              "placeholder": "Riverbend",
+                              "weight": "2"
+                            }
+                          },
+                          {
+                            "type": "myapp.screens.text_question",
+                            "id": "blk_prs_postal_code",
+                            "type_version": 1,
+                            "config": {
+                              "key": "postal_code",
+                              "label": "Postal code",
+                              "placeholder": "RB4 2LT",
+                              "weight": "1"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
                 }
               },
               {
