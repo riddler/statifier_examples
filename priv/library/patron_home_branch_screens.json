@@ -1,0 +1,80 @@
+{
+  "schema_version": 2,
+  "id": "edoc_patron_home_branch_screens",
+  "metadata": {
+    "name": "Patron home branch",
+    "description": "Two screens a new patron fills in: their name, set out in a group holding a row, and the branch they collect holds from, picked with the library's own branch picker (library.kinds/1). An element document; priv/library/patron_home_branch.json is the Path that shows them, one myapp.step block per screen. Admitted only with StatifierExamples.Library.Kinds passed.",
+    "domain": "library"
+  },
+  "screens": [
+    {
+      "key": "home_branch_patron",
+      "title": "About you",
+      "elements": [
+        {
+          "type": "group",
+          "key": "patron_name_group",
+          "title": "Your name",
+          "style": "card",
+          "elements": [
+            {
+              "type": "row",
+              "key": "patron_name_row",
+              "align": "start",
+              "elements": [
+                {
+                  "type": "text_question",
+                  "key": "first_name",
+                  "label": "First name",
+                  "placeholder": "Rosa",
+                  "required": true,
+                  "weight": 1
+                },
+                {
+                  "type": "text_question",
+                  "key": "family_name",
+                  "label": "Family name",
+                  "placeholder": "Okafor",
+                  "required": true,
+                  "weight": 2
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "key": "patron_continue",
+          "label": "Continue",
+          "outcome": "patron_given"
+        }
+      ]
+    },
+    {
+      "key": "home_branch_pick",
+      "title": "Your branch",
+      "elements": [
+        {
+          "type": "text",
+          "key": "home_branch_intro",
+          "text": "A hold you place waits a week at the branch you collect from, {{ responses.first_name }}."
+        },
+        {
+          "type": "branch_picker",
+          "key": "home_branch",
+          "label": "Which branch will you collect holds from?",
+          "branches": [
+            {"value": "central", "label": "Riverbend Central"},
+            {"value": "eastside", "label": "Eastside"}
+          ]
+        },
+        {
+          "type": "button",
+          "key": "home_branch_register",
+          "label": "Register",
+          "outcome": "branch_picked"
+        }
+      ]
+    }
+  ]
+}

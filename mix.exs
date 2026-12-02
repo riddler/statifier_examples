@@ -902,7 +902,17 @@ defmodule StatifierExamples.MixProject do
       # under the new key (`StatifierExamples.ScreenDocumentsTest` asserts
       # it). 0.9.0 adds element types, formats and hints this app's
       # documents do not use, so they resolve and validate as on 0.8.0.
-      {:riddler, "~> 0.9.0"},
+      #
+      # 2026-12-02: the requirement moves to `~> 0.10.0`, and `mix.lock`
+      # resolves 0.10.0; `predicator` and `solid` stay where they were
+      # locked, since 0.10.0 asks for them as 0.9.0 did. 0.10.0 fits a
+      # presented screen to the sets of element types a client names, and
+      # reads a host's own type sets: `StatifierExamples.Library.Kinds` is
+      # this app's, and `StatifierExamplesWeb.JourneyHost.present/2` hands
+      # it on with the names each transport sends. Every document this app
+      # shipped before is of 0.9.0's vocabulary, and presented to a caller
+      # that names no set it answers as on 0.9.0.
+      {:riddler, "~> 0.10.0"},
 
       # The Journey page's renderer: `RiddlerLiveView.Journey` draws what
       # `Riddler.Journey.present/3` answers and hands back what the reader
@@ -912,7 +922,13 @@ defmodule StatifierExamples.MixProject do
       # signup Path's plan screen needs for its two plan buttons. It asks
       # for `riddler ~> 0.9` and `phoenix_live_view ~> 1.2`, which the
       # requirements here already admit.
-      {:riddler_live_view, "~> 0.2.0"},
+      #
+      # 2026-12-02: the requirement moves to `~> 0.3.0`, which draws a
+      # `group` and a `row` and takes the host's own type sets in a `sets`
+      # assign beside its component map; the Journey page passes this
+      # app's, and the map draws its branch picker. It asks for
+      # `riddler ~> 0.10`.
+      {:riddler_live_view, "~> 0.3.0"},
 
       # The GraphQL endpoint: `StatifierExamplesWeb.Schema` is this app's
       # own Absinthe schema, and it imports the Journey types and fields
@@ -923,7 +939,13 @@ defmodule StatifierExamples.MixProject do
       # `riddler ~> 0.9`, which the requirements here admit. `absinthe` is
       # named here because the schema module uses it directly, and
       # `absinthe_plug` serves the schema at `/api/graphql`.
-      {:riddler_graphql, "~> 0.1.0"},
+      #
+      # 2026-12-02: the requirement moves to `~> 0.2.0`, past 0.1.1, which
+      # hands the draft function only the keys of shown elements that are
+      # not secret questions. 0.2.0 takes an optional `supports` argument
+      # and hands it to the host's `present/2`; a request without it
+      # answers as before. It asks for `riddler ~> 0.10`.
+      {:riddler_graphql, "~> 0.2.0"},
       {:absinthe, "~> 1.12"},
       {:absinthe_plug, "~> 1.5"},
 

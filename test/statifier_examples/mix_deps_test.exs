@@ -1325,10 +1325,17 @@ defmodule StatifierExamples.MixDepsTest do
   # says what moved here. Sabotage: pointed the LOCK assertion back at
   # `"0.6.` and left `mix.lock` alone; it went red reporting the resolved
   # 0.9.0 entry. Reverted from a copy.
+  #
+  # 2026-12-02: the requirement moves to `~> 0.10.0`, and `mix.lock`
+  # resolves 0.10.0, which fits a presented screen to the sets of element
+  # types a client names and reads a host's own type sets; `mix.exs` says
+  # what that changes here. Sabotage: pointed the LOCK assertion back at
+  # `"0.9.` and left `mix.lock` alone; it went red reporting the resolved
+  # 0.10.0 entry. Reverted from a copy.
   test "the riddler dep is the Hex requirement" do
     deps = Mix.Project.config()[:deps]
 
-    assert {:riddler, "~> 0.9.0"} in deps
+    assert {:riddler, "~> 0.10.0"} in deps
 
     lock_line =
       "mix.lock"
@@ -1337,7 +1344,7 @@ defmodule StatifierExamples.MixDepsTest do
       |> Enum.find(&String.starts_with?(&1, ~s(  "riddler": )))
 
     assert lock_line, "riddler has no mix.lock entry"
-    assert lock_line =~ ~s({:hex, :riddler, "0.9.)
+    assert lock_line =~ ~s({:hex, :riddler, "0.10.)
     refute lock_line =~ ":git,"
   end
 
@@ -1349,10 +1356,16 @@ defmodule StatifierExamples.MixDepsTest do
   # Sabotage: pointed the LOCK assertion at `"0.1.` and left `mix.lock`
   # alone; it went red reporting the resolved 0.2.0 entry. Reverted from a
   # copy.
+  #
+  # 2026-12-02: the requirement moves to `~> 0.3.0`, and `mix.lock`
+  # resolves 0.3.0, which draws a group and a row and takes the host's own
+  # type sets in a `sets` assign. Sabotage: pointed the LOCK assertion back
+  # at `"0.2.` and left `mix.lock` alone; it went red reporting the
+  # resolved 0.3.0 entry. Reverted from a copy.
   test "the riddler_live_view dep is the Hex requirement" do
     deps = Mix.Project.config()[:deps]
 
-    assert {:riddler_live_view, "~> 0.2.0"} in deps
+    assert {:riddler_live_view, "~> 0.3.0"} in deps
 
     lock_line =
       "mix.lock"
@@ -1361,7 +1374,31 @@ defmodule StatifierExamples.MixDepsTest do
       |> Enum.find(&String.starts_with?(&1, ~s(  "riddler_live_view": )))
 
     assert lock_line, "riddler_live_view has no mix.lock entry"
-    assert lock_line =~ ~s({:hex, :riddler_live_view, "0.2.)
+    assert lock_line =~ ~s({:hex, :riddler_live_view, "0.3.)
+    refute lock_line =~ ":git,"
+  end
+
+  # The GraphQL transport, a Hex requirement from the start and never a
+  # pin. 0.2.0 is the floor: it takes a client's `supports` and hands it to
+  # the host's `present/2`, which the endpoint's tests of a group, a row
+  # and the library's own kind need.
+  #
+  # Sabotage: pointed the LOCK assertion at `"0.1.` and left `mix.lock`
+  # alone; it went red reporting the resolved 0.2.0 entry. Reverted from a
+  # copy.
+  test "the riddler_graphql dep is the Hex requirement" do
+    deps = Mix.Project.config()[:deps]
+
+    assert {:riddler_graphql, "~> 0.2.0"} in deps
+
+    lock_line =
+      "mix.lock"
+      |> File.read!()
+      |> String.split("\n")
+      |> Enum.find(&String.starts_with?(&1, ~s(  "riddler_graphql": )))
+
+    assert lock_line, "riddler_graphql has no mix.lock entry"
+    assert lock_line =~ ~s({:hex, :riddler_graphql, "0.2.)
     refute lock_line =~ ":git,"
   end
 end

@@ -31,6 +31,15 @@ defmodule StatifierExamplesWeb.SignupJourneyLive do
   `StatifierExamplesWeb.SignupElements`, no longer draws this page; the
   screens page and the screen editor's preview still use it.
 
+  The page hands the component the library's own kinds: the component map
+  `StatifierExamplesWeb.LibraryKinds.components/0`, which draws the branch
+  picker, and the set that holds it, `JourneyHost.sets/0`. The component
+  then names riddler's sets and `library.kinds/1` to the host's
+  `present/2` on every present, so it is handed a `group` and a `row` as
+  the tree and the branch picker as itself. The page reads its own view,
+  what it draws beside the component, with the same names on a Path run
+  with the library's set (`JourneyHost.page_opts/1`).
+
   ## Who may see it
 
   The access module the component asks before it shows or steps a Journey
@@ -122,8 +131,11 @@ defmodule StatifierExamplesWeb.SignupJourneyLive do
   `patron_registration_steps`, `StatifierExamples.Library.RegistrationSteps`;
   `patron_registration`, the patron registration the screen editor's
   document authors, run on the Path its Try derives, with its boolean and
-  many-choice questions; and the three branch library setups
-  `StatifierExamples.Library.Setups` lists, each three `myapp.step` blocks.
+  many-choice questions; `patron_home_branch`,
+  `StatifierExamples.Library.HomeBranch`, whose screens set questions out
+  in a group and a row and show the library's own branch picker; and the
+  three branch library setups `StatifierExamples.Library.Setups` lists,
+  each three `myapp.step` blocks.
   `StatifierExamplesWeb.SettingsLive` starts a setup
   and sends the reader here with its key and the new execution's id.
   The page hands that Path and its screens document to every `Journey`
@@ -166,7 +178,7 @@ defmodule StatifierExamplesWeb.SignupJourneyLive do
   alias Riddler.Journey.Access
   alias StatifierExamples.Charts.Durable
   alias StatifierExamples.Signup.Journey
-  alias StatifierExamplesWeb.{JourneyAccess, JourneyHost}
+  alias StatifierExamplesWeb.{JourneyAccess, JourneyHost, LibraryKinds}
 
   # The component's id, which is also the prefix of every id its markup
   # derives.
@@ -334,6 +346,8 @@ defmodule StatifierExamplesWeb.SignupJourneyLive do
             actor={@actor}
             refused_text={@refused_text}
             re_present={&JourneyHost.re_present/2}
+            components={LibraryKinds.components()}
+            sets={JourneyHost.sets()}
             waiting_text="The execution is between screens - it is resting on a call this app runs as a job. This page redraws when the job answers."
             done_text="Nothing more to fill in."
             class="flex flex-col gap-4"
@@ -409,7 +423,7 @@ defmodule StatifierExamplesWeb.SignupJourneyLive do
     %{path: path, opts: opts} = socket.assigns
 
     with {:ok, {presented, presented_opts}} <- JourneyHost.focus(path, execution_id, opts),
-         {:ok, view} <- Journey.current(presented, presented_opts) do
+         {:ok, view} <- Journey.current(presented, JourneyHost.page_opts(presented_opts)) do
       if member?(socket, execution_id),
         do: socket |> watch(execution_id) |> assign(view: view, error: nil, refused: false),
         else: refuse(socket)
