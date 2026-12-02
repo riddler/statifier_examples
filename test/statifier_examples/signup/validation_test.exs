@@ -242,4 +242,46 @@ defmodule StatifierExamples.Signup.ValidationTest do
       assert Validation.validate([dated()], %{"q" => "2999-01-01"}) == []
     end
   end
+
+  describe "a question a group and a row nest" do
+    defp nested(inner) do
+      [
+        %{
+          "type" => "group",
+          "key" => "g",
+          "title" => "Your card",
+          "elements" => [%{"type" => "row", "key" => "r", "elements" => inner}]
+        }
+      ]
+    end
+
+    # Sabotage: made formats_by_key/1 read the top-level nodes alone; the
+    # nested finding came back in riddler's words and this went red, then
+    # reverted from a copy.
+    test "is told its format in this app's words" do
+      nodes = nested([question(%{"format" => "integer"})])
+
+      assert Validation.validate(nodes, %{"q" => "abc"}) == [{"q", "must be a whole number"}]
+    end
+
+    # Sabotage: made refusals/3 look for an unknown format at the top level
+    # alone; the nested question raised nothing and this went red, then
+    # reverted from a copy.
+    test "naming a format with no message raises" do
+      nodes = nested([question(%{"format" => "postcode"})])
+
+      assert_raise ArgumentError, ~r/no check for format "postcode"/, fn ->
+        Validation.validate(nodes, %{"q" => "RB4 2LT"})
+      end
+    end
+
+    # Sabotage: made unconditioned/1 drop the condition at the top level
+    # alone; riddler answered that the condition could not be decided and
+    # this went red, then reverted from a copy.
+    test "is checked whatever condition is still on it" do
+      nodes = nested([question(%{"required" => true, "condition" => "responses.never == 'set'"})])
+
+      assert Validation.validate(nodes, %{}) == [{"q", "is required"}]
+    end
+  end
 end
