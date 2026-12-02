@@ -88,6 +88,36 @@ defmodule StatifierExamplesWeb.JourneyHost do
   scope, and one that records another scope is refused, so an execution
   of a library Path named without its page key is not opened as the
   signup Path's.
+
+  ## The sets of element types
+
+  A client names the sets of element types it draws, and riddler fits what
+  it is handed to them. This module exports the optional `present/2` of
+  `Riddler.Journey.Host`, so each transport hands it the names its client
+  sent - `%{"supports" => names}`, or `%{}` for a client that named none -
+  and it presents with them, passing them on to
+  `StatifierExamples.Signup.Journey` as `supports:`. A client that names
+  none is handed what a caller naming no set is: a `group` and a `row`
+  flattened, a titled group's title first as a `heading`. The Journey
+  page's `re_present/2` hands the names its renderer sent in the draft on
+  the same way.
+
+  The library names one set of its own, `library.kinds/1`
+  (`StatifierExamples.Library.Kinds`, `sets/0`), holding the branch
+  picker. The Path whose screens carry it, the patron home branch
+  (`StatifierExamples.Library.HomeBranch`), is run with it under `sets:`
+  (`path_options/1`), so its screens document is admitted with it and
+  riddler is handed it under `"sets"`. A client that does not name
+  `library.kinds/1` is handed the branch picker's screen as riddler's
+  `unsupported_elements` waiting answer, which this module routes on as it
+  is.
+
+  `present/1`, `start/2`, `submit/2` and `back/2` name no set: what they
+  answer is what a caller naming none gets, and each transport fits it or
+  asks `present/2` again. The view a press tells the page is the one
+  exception: on a Path run with the library's sets it is read with the
+  names the page draws (`page_opts/1`), since the page draws it beside the
+  component.
   """
 
   @behaviour Riddler.Journey.Host
@@ -95,7 +125,7 @@ defmodule StatifierExamplesWeb.JourneyHost do
   alias Riddler.Journey.{Access, Scope}
   alias StatifierBlocks.Decode
   alias StatifierExamples.Charts.Durable
-  alias StatifierExamples.Library.{Onboarding, RegistrationSteps, Setups}
+  alias StatifierExamples.Library.{HomeBranch, Kinds, Onboarding, RegistrationSteps, Setups}
   alias StatifierExamples.ScreenEditor.Try
   alias StatifierExamples.Signup.Journey
   alias StatifierExamplesWeb.JourneyAccess
@@ -108,6 +138,15 @@ defmodule StatifierExamplesWeb.JourneyHost do
   # on the Path the editor's Try derives for it.
   @registration "patron_registration"
   @registration_file "patron_registration_screens.json"
+
+  # The library's own type sets, the ones a Path carrying a kind of the
+  # library's is admitted and presented with (the moduledoc's "The sets of
+  # element types").
+  @sets [Kinds]
+
+  # The sets of element types riddler ships, which the Journey page's
+  # renderer draws.
+  @core_sets ["riddler.screens/1", "riddler.screens/2"]
 
   @doc """
   The scope a Journey of the signup Path runs under: the open scope every
@@ -132,10 +171,44 @@ defmodule StatifierExamplesWeb.JourneyHost do
 
   def scope_kind(key) when is_binary(key) do
     cond do
-      key in [RegistrationSteps.key(), @registration] -> {:ok, "patron"}
+      key in [RegistrationSteps.key(), HomeBranch.key(), @registration] -> {:ok, "patron"}
       key == Onboarding.key() or key in Setups.keys() -> {:ok, "branch"}
       true -> :error
     end
+  end
+
+  @doc """
+  The library's own type sets: the `sets` the Journey page hands
+  `RiddlerLiveView.Journey` beside its component map, and the ones every
+  call over a Path carrying a kind of the library's is admitted and
+  presented with.
+  """
+  @spec sets() :: [module()]
+  def sets, do: @sets
+
+  @doc """
+  The names of the sets of element types the Journey page draws: riddler's
+  own two, then each of `sets/0`'s. They are what its renderer names to
+  `present/2`, and what the page presents its own reading with.
+  """
+  @spec page_supports() :: [String.t()]
+  def page_supports, do: @core_sets ++ Enum.map(@sets, & &1.name())
+
+  @doc """
+  The options the Journey page reads its own view of a Path with, for the
+  Path whose call options are `opts`: `opts` with the names the page draws
+  (`page_supports/0`) where `opts` carries the library's sets, and `opts`
+  itself for every other Path. The page draws the execution id, a waiting
+  reason and a finished result from that view beside the component, so on
+  a screen showing a kind of the library's it reads the screen the
+  component draws rather than riddler's refusal to a caller naming no set
+  (the moduledoc's "The sets of element types").
+  """
+  @spec page_opts(keyword()) :: keyword()
+  def page_opts(opts) when is_list(opts) do
+    if Keyword.has_key?(opts, :sets),
+      do: opts ++ [supports: page_supports()],
+      else: opts
   end
 
   @doc """
@@ -204,6 +277,7 @@ defmodule StatifierExamplesWeb.JourneyHost do
   def path_options(key) when is_binary(key) do
     cond do
       key == RegistrationSteps.key() -> {:ok, RegistrationSteps.options()}
+      key == HomeBranch.key() -> {:ok, HomeBranch.options() ++ [sets: @sets]}
       key == Onboarding.key() -> {:ok, Onboarding.options()}
       key == @registration -> registration_options()
       true -> Setups.options(key)
@@ -268,6 +342,28 @@ defmodule StatifierExamplesWeb.JourneyHost do
   end
 
   @doc """
+  Where the Journey named `journey` is, as `present/1` answers it, with the
+  answer fitted to the sets of element types the client names under
+  `"supports"` in `opts` (the moduledoc's "The sets of element types").
+
+  `opts` is the map a transport hands on: `%{"supports" => names}`, or `%{}`
+  where the client named none, and then the answer is `present/1`'s.
+  """
+  @impl Riddler.Journey.Host
+  @spec present(String.t(), map()) ::
+          {:ok, Scope.t(), Riddler.Journey.answer()} | {:error, :no_such_journey}
+  def present(journey, opts) when is_map(opts) do
+    with {:ok, path, execution_id} <- parse(journey),
+         {:ok, path_opts} <- path_options(path),
+         {:ok, scope} <- scope_of(journey),
+         {:ok, answer} <- answer(path, execution_id, path_opts ++ supports(opts)) do
+      {:ok, scope, answer}
+    else
+      _refused -> {:error, :no_such_journey}
+    end
+  end
+
+  @doc """
   Presses the submit's outcome with its responses (the moduledoc's "The
   outcome check").
   """
@@ -309,8 +405,8 @@ defmodule StatifierExamplesWeb.JourneyHost do
   """
   @spec re_present(String.t(), %{required(String.t()) => term()}) ::
           {:ok, Riddler.Journey.answer()} | {:error, term()}
-  def re_present(journey, %{"responses" => draft}) when is_map(draft),
-    do: present_draft(journey, draft)
+  def re_present(journey, %{"responses" => draft} = request) when is_map(draft),
+    do: present_draft(journey, draft, supports(request))
 
   @doc """
   The screen the Journey named `journey` is on, presented again with the
@@ -320,19 +416,35 @@ defmodule StatifierExamplesWeb.JourneyHost do
   answer for a draft that is not wrapped under a `"responses"` key, and
   like it sends nothing and writes nothing.
 
+  It names no set of element types: `riddler_graphql` calls it with the
+  Journey and the draft alone, so what it answers is what a client naming
+  no set is handed, a `group` and a `row` flattened and a screen showing
+  the branch picker refused, whatever the request named in `supports`.
+
   A Journey this module does not have is `{:error, :no_such_journey}`.
   """
   @spec present_draft(String.t(), %{required(String.t()) => term()}) ::
           {:ok, Riddler.Journey.answer()} | {:error, term()}
-  def present_draft(journey, draft) when is_map(draft) do
+  def present_draft(journey, draft) when is_map(draft), do: present_draft(journey, draft, [])
+
+  @spec present_draft(String.t(), map(), keyword()) ::
+          {:ok, Riddler.Journey.answer()} | {:error, term()}
+  defp present_draft(journey, draft, supports) do
     with {:ok, _path, _execution_id, {target, opts}} <- target(journey) do
-      case Journey.present_draft(target, draft, opts) do
+      case Journey.present_draft(target, draft, opts ++ supports) do
         {:ok, answer} -> {:ok, answer}
         {:error, :execution_not_found} -> {:error, :no_such_journey}
         {:error, _reason} = error -> error
       end
     end
   end
+
+  # The names a transport hands on under `"supports"`, as the option
+  # `StatifierExamples.Signup.Journey` presents with; none where the client
+  # named none, so the answer is the one a caller naming no set gets.
+  @spec supports(map()) :: keyword()
+  defp supports(%{"supports" => names}) when is_list(names), do: [supports: names]
+  defp supports(_none), do: []
 
   # The execution a submit, a back request or a re-present steps, asked
   # at the moment of the call.
@@ -383,21 +495,36 @@ defmodule StatifierExamplesWeb.JourneyHost do
   @spec stepped(String.t() | nil, String.t(), Journey.view()) ::
           {:ok, Riddler.Journey.answer()} | {:error, :no_such_journey}
   defp stepped(path, execution_id, view) do
-    if path == Onboarding.key() and not Map.has_key?(view, :discarded) do
-      {:ok, opts} = path_options(path)
+    {:ok, opts} = path_options(path)
 
-      case current(path, execution_id, opts) do
-        {:ok, refocused} -> told(refocused)
-        {:error, reason} -> failed(reason)
-      end
-    else
-      told(view)
+    cond do
+      Map.has_key?(view, :discarded) ->
+        told(view)
+
+      path == Onboarding.key() ->
+        case current(path, execution_id, opts) do
+          {:ok, refocused} -> told(refocused)
+          {:error, reason} -> failed(reason)
+        end
+
+      Keyword.has_key?(opts, :sets) ->
+        case current(path, execution_id, page_opts(opts)) do
+          {:ok, page_view} -> told(page_view, view.answer)
+          {:error, reason} -> failed(reason)
+        end
+
+      true ->
+        told(view)
     end
   end
 
-  defp told(view) do
+  defp told(view), do: told(view, view.answer)
+
+  # The page is told the view it draws beside the component, and the
+  # caller is answered `answer`.
+  defp told(view, answer) do
     tell({:view, view})
-    {:ok, view.answer}
+    {:ok, answer}
   end
 
   defp refused(view, findings) do

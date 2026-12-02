@@ -161,10 +161,22 @@ defmodule StatifierExamples.Signup.Screens do
       false
   """
   @spec resolve(screen(), map()) :: [node_doc()]
-  def resolve(%{key: key, title: title, nodes: nodes} = screen, datamodel)
-      when is_map(datamodel) do
-    document = admit_screen!(key, title, nodes, Map.get(screen, :schema_version, 1))
-    {:ok, resolved, _diagnostics} = Riddler.Screens.resolve_screen(document, key, datamodel)
+  def resolve(screen, datamodel), do: resolve(screen, datamodel, [])
+
+  @doc """
+  `resolve/2` for a screen that may show an element of a host's own kind:
+  `opts[:sets]` is the list of the host's type sets
+  (`Riddler.Screens.TypeSet`) the screen is admitted and resolved with, as
+  `admit/2` takes them.
+  """
+  @spec resolve(screen(), map(), keyword()) :: [node_doc()]
+  def resolve(%{key: key, title: title, nodes: nodes} = screen, datamodel, opts)
+      when is_map(datamodel) and is_list(opts) do
+    sets = Keyword.get(opts, :sets, [])
+    document = admit_screen!(key, title, nodes, Map.get(screen, :schema_version, 1), sets)
+
+    {:ok, resolved, _diagnostics} =
+      Riddler.Screens.resolve_screen(document, key, datamodel, sets: sets)
 
     Enum.map(resolved.elements, &to_node_doc/1)
   end
@@ -266,10 +278,26 @@ defmodule StatifierExamples.Signup.Screens do
           {:ok, Document.t()}
           | {:error, :not_a_screens_document}
           | {:error, [Riddler.Finding.t()]}
-  def admit(document) do
-    case Document.admit(document) do
+  def admit(document), do: admit(document, [])
+
+  @doc """
+  `admit/1` for a document that may carry elements of a host's own kinds:
+  `opts[:sets]` is the list of the host's type sets
+  (`Riddler.Screens.TypeSet`), which riddler admits and validates the
+  document with, as `Riddler.Screens.Document.admit/2` and
+  `Riddler.Screens.Document.validate/2` take them. With no `:sets` it
+  answers as `admit/1` does.
+  """
+  @spec admit(term(), keyword()) ::
+          {:ok, Document.t()}
+          | {:error, :not_a_screens_document}
+          | {:error, [Riddler.Finding.t()]}
+  def admit(document, opts) when is_list(opts) do
+    sets = [sets: Keyword.get(opts, :sets, [])]
+
+    case Document.admit(document, sets) do
       nil -> {:error, :not_a_screens_document}
-      admitted -> Document.validate(admitted)
+      admitted -> Document.validate(admitted, sets)
     end
   end
 
@@ -277,9 +305,9 @@ defmodule StatifierExamples.Signup.Screens do
   # answers `nil` only for a spine that is not a document's; a node that is
   # wrong rather than absent is admitted, so this raises only for a screen no
   # document could hold.
-  @spec admit_screen!(String.t(), String.t(), [node_doc()], 1 | 2) :: Document.t()
-  defp admit_screen!(key, title, nodes, version) do
-    case Document.admit(envelope(key, title, nodes, version)) do
+  @spec admit_screen!(String.t(), String.t(), [node_doc()], 1 | 2, [module()]) :: Document.t()
+  defp admit_screen!(key, title, nodes, version, sets) do
+    case Document.admit(envelope(key, title, nodes, version), sets: sets) do
       nil -> raise ArgumentError, "screen #{inspect(key)} is not one riddler admits"
       document -> document
     end

@@ -120,6 +120,27 @@ defmodule StatifierExamples.Signup.Journey do
   storage layer's identity guard. `start/2` refuses one that does not
   compile, as `{:error, {:path_document, findings}}`.
 
+  ## The sets of element types
+
+  Two more options shape what `Riddler.Journey.present/3` is asked, on
+  every call that presents a screen:
+
+    * `sets:` - the host's own type sets (`Riddler.Screens.TypeSet`), a
+      list of modules. The screens document is admitted and resolved with
+      them, and they go to riddler under `"sets"` in the screen status's
+      options, so a screens document carrying a kind of the host's own
+      (`StatifierExamples.Library.Kinds`) is one a caller passes them for.
+    * `supports:` - the names of the sets of element types the client
+      supports, as a transport hands them on, put under `"supports"` in the
+      screen status's options. A call with no `supports:` names no set,
+      and riddler answers it as it answers a caller naming none: a `group`
+      or a `row` flattened, a screen showing a kind of the host's as the
+      `unsupported_elements` waiting answer, and a document of riddler
+      0.9.0's vocabulary as riddler 0.9.0 did.
+
+  A call that passes neither presents a screen with the options it always
+  did.
+
   ## A durable subchart child
 
   A supplied Path may be running as a durable subchart child of another
@@ -372,7 +393,7 @@ defmodule StatifierExamples.Signup.Journey do
     with {:ok, screens} <- screens_document(opts),
          {:ok, {path, compiled, fixture_key}} <- path_chart(opts),
          :ok <- declares_path_screens(screens, path),
-         :ok <- steps_agree(screens, path),
+         :ok <- steps_agree(screens, path, Keyword.get(opts, :sets, [])),
          {:ok, _driven} <- Durable.start(compiled, path, execution_id, fixture_key, scope) do
       {:ok, execution_id}
     else
@@ -407,7 +428,7 @@ defmodule StatifierExamples.Signup.Journey do
   def current(execution_id, opts \\ []) when is_binary(execution_id) and is_list(opts) do
     with {:ok, screens} <- screens_document(opts),
          {:ok, {{%Durable{machine_state: state}, run}, path}} <- resume(execution_id, opts) do
-      view(execution_id, run, state, screens, path)
+      view(execution_id, run, state, screens, path, presenting(opts))
     end
   end
 
@@ -421,12 +442,22 @@ defmodule StatifierExamples.Signup.Journey do
   text a reader typed into one.
   """
   @spec resolve(view(), %{optional(String.t()) => term()}) :: view()
-  def resolve(%{screen: nil} = view, _draft), do: view
+  def resolve(view, draft), do: resolve(view, draft, [])
 
-  def resolve(%{screen: screen} = view, draft) when is_map(draft) do
+  @doc """
+  `resolve/2` over a screen that may show an element of a host's own kind:
+  `opts[:sets]` is the list of the host's type sets the screen is resolved
+  with, the ones every call over its Path takes (the moduledoc's "The
+  sets of element types").
+  """
+  @spec resolve(view(), %{optional(String.t()) => term()}, keyword()) :: view()
+  def resolve(%{screen: nil} = view, _draft, _opts), do: view
+
+  def resolve(%{screen: screen} = view, draft, opts) when is_map(draft) and is_list(opts) do
     merged = drafted(view, draft)
+    nodes = Screens.resolve(screen, merged, sets: Keyword.get(opts, :sets, []))
 
-    %{view | responses: Map.fetch!(merged, "responses"), nodes: Screens.resolve(screen, merged)}
+    %{view | responses: Map.fetch!(merged, "responses"), nodes: nodes}
   end
 
   @doc """
@@ -457,9 +488,9 @@ defmodule StatifierExamples.Signup.Journey do
       when is_binary(execution_id) and is_map(draft) and is_list(opts) do
     with {:ok, {_document, admitted} = screens} <- screens_document(opts),
          {:ok, {{%Durable{machine_state: state}, run}, path}} <- resume(execution_id, opts),
-         {:ok, settled} <- view(execution_id, run, state, screens, path),
+         {:ok, settled} <- view(execution_id, run, state, screens, path, presenting(opts)),
          {:ok, %{screen: %{key: key}} = on} <- parked_on(settled) do
-      status = {:screen, key, %{"back" => on.back}}
+      status = {:screen, key, Map.put(presenting(opts), "back", on.back)}
       {:ok, answer} = Riddler.Journey.present(admitted, status, drafted(on, draft))
       :ok = check_presented(answer)
 
@@ -531,11 +562,18 @@ defmodule StatifierExamples.Signup.Journey do
     with {:ok, screens} <- screens_document(opts),
          {:ok, {{%Durable{machine_state: state} = durable, run}, path}} <-
            resume(execution_id, opts),
-         {:ok, settled} <- view(execution_id, run, state, screens, path),
-         {:ok, drafted} <- parked_on(resolve(settled, responses)),
+         {:ok, settled} <- view(execution_id, run, state, screens, path, presenting(opts)),
+         {:ok, drafted} <- parked_on(resolve(settled, responses, opts)),
          {:ok, button} <- button(drafted.nodes, outcome),
          {:ok, sealed} <- checked(drafted, responses, screens, context(opts)) do
-      pressed(durable, run, execution_id, button, coerce(sealed), {screens, path})
+      pressed(
+        durable,
+        run,
+        execution_id,
+        button,
+        coerce(sealed),
+        {screens, path, presenting(opts)}
+      )
     end
   end
 
@@ -666,11 +704,11 @@ defmodule StatifierExamples.Signup.Journey do
          {:ok, screens} <- screens_document(opts),
          {:ok, {{%Durable{machine_state: state} = durable, run}, path}} <-
            resume(execution_id, opts),
-         {:ok, settled} <- view(execution_id, run, state, screens, path),
+         {:ok, settled} <- view(execution_id, run, state, screens, path, presenting(opts)),
          {:ok, _on} <- parked_on(settled),
          :ok <- on_screen(settled, key),
          :ok <- back_offered(settled) do
-      went_back(durable, run, execution_id, {screens, path})
+      went_back(durable, run, execution_id, {screens, path, presenting(opts)})
     end
   end
 
@@ -696,15 +734,20 @@ defmodule StatifierExamples.Signup.Journey do
 
   # The reserved back event, raised with no data: going back presses no
   # button, so nothing the reader typed travels with it.
-  @spec went_back(Durable.t(), Execution.t(), String.t(), {screens(), Document.t()}) ::
+  @spec went_back(Durable.t(), Execution.t(), String.t(), {screens(), Document.t(), map()}) ::
           {:ok, view()} | {:error, term()}
-  defp went_back(%Durable{machine_state: settled} = durable, run, execution_id, {screens, path}) do
+  defp went_back(
+         %Durable{machine_state: settled} = durable,
+         run,
+         execution_id,
+         {screens, path, presenting}
+       ) do
     case Durable.send_event(durable, run, back_event()) do
       {:ok, {%Durable{machine_state: moved_state}, moved}} ->
-        view(execution_id, moved, moved_state, screens, path)
+        view(execution_id, moved, moved_state, screens, path, presenting)
 
       {:discarded, reason} ->
-        with {:ok, view} <- view(execution_id, run, settled, screens, path) do
+        with {:ok, view} <- view(execution_id, run, settled, screens, path, presenting) do
           {:ok, Map.put(view, :discarded, reason)}
         end
 
@@ -760,7 +803,7 @@ defmodule StatifierExamples.Signup.Journey do
           String.t(),
           Screens.node_doc(),
           map(),
-          {screens(), Document.t()}
+          {screens(), Document.t(), map()}
         ) ::
           {:ok, view()} | {:error, term()}
   defp pressed(
@@ -769,16 +812,16 @@ defmodule StatifierExamples.Signup.Journey do
          execution_id,
          button,
          typed,
-         {screens, path}
+         {screens, path, presenting}
        ) do
     event = Screen.outcome_event(Map.fetch!(button, "outcome"))
 
     case Durable.send_event(durable, run, event, responses(typed)) do
       {:ok, {%Durable{machine_state: moved_state}, moved}} ->
-        view(execution_id, moved, moved_state, screens, path)
+        view(execution_id, moved, moved_state, screens, path, presenting)
 
       {:discarded, reason} ->
-        with {:ok, view} <- view(execution_id, run, settled, screens, path) do
+        with {:ok, view} <- view(execution_id, run, settled, screens, path, presenting) do
           {:ok, Map.put(view, :discarded, reason)}
         end
 
@@ -793,13 +836,20 @@ defmodule StatifierExamples.Signup.Journey do
   # its waiting reason and retry hint, and its done result. `screen_at/3`
   # only answers a key the document declares, so the `{:screen, key}`
   # status never meets `{:error, :no_such_screen}`.
-  @spec view(String.t(), Execution.t(), MachineState.t(), screens(), Document.t()) ::
+  @spec view(String.t(), Execution.t(), MachineState.t(), screens(), Document.t(), map()) ::
           {:ok, view()} | {:error, {:undeclared_screen, String.t()}}
-  defp view(execution_id, run, %MachineState{datamodel: datamodel} = state, screens, path) do
+  defp view(
+         execution_id,
+         run,
+         %MachineState{datamodel: datamodel} = state,
+         screens,
+         path,
+         presenting
+       ) do
     {document, admitted} = screens
 
     with {:ok, key} <- screen_at(run, document, path) do
-      status = journey_status(key, run, path, state)
+      status = journey_status(key, run, path, state, presenting)
       {:ok, answer} = Riddler.Journey.present(admitted, status, datamodel)
       :ok = check_presented(answer)
 
@@ -832,16 +882,23 @@ defmodule StatifierExamples.Signup.Journey do
   # reader answers for the execution's position (the moduledoc's "Back
   # through a returnable step"), so riddler's moves say whether a Back
   # control belongs on it.
-  @spec journey_status(String.t() | nil, Execution.t(), Document.t(), MachineState.t()) ::
+  @spec journey_status(String.t() | nil, Execution.t(), Document.t(), MachineState.t(), map()) ::
           Riddler.Journey.status()
-  defp journey_status(_key, %Execution{status: status}, _path, %MachineState{datamodel: datamodel})
+  defp journey_status(
+         _key,
+         %Execution{status: status},
+         _path,
+         %MachineState{datamodel: datamodel},
+         _presenting
+       )
        when status != :running,
        do: {:done, result(datamodel)}
 
-  defp journey_status(key, %Execution{status: :running}, path, state) when is_binary(key),
-    do: {:screen, key, %{"back" => back_offered?(state, path)}}
+  defp journey_status(key, %Execution{status: :running}, path, state, presenting)
+       when is_binary(key),
+       do: {:screen, key, Map.put(presenting, "back", back_offered?(state, path))}
 
-  defp journey_status(nil, %Execution{status: :running} = run, path, _state),
+  defp journey_status(nil, %Execution{status: :running} = run, path, _state, _presenting),
     do: {:waiting, waiting_info(run, path)}
 
   # statifier_blocks' Back reader over the execution's datamodel and its
@@ -919,6 +976,25 @@ defmodule StatifierExamples.Signup.Journey do
   defp scope_data(%Scope{} = scope), do: Scope.to_data(scope)
   defp scope_data(nil), do: nil
 
+  # The options a screen status carries beside `"back"` (the moduledoc's
+  # "The sets of element types"): the host's sets under `"sets"` where
+  # `opts[:sets]` names any, and the client's names under `"supports"`
+  # where `opts[:supports]` is given. Empty for a call that gives neither,
+  # so such a call presents as it always did.
+  @spec presenting(keyword()) :: map()
+  defp presenting(opts) do
+    sets =
+      case Keyword.get(opts, :sets, []) do
+        [] -> %{}
+        sets -> %{"sets" => sets}
+      end
+
+    case Keyword.fetch(opts, :supports) do
+      {:ok, names} -> Map.put(sets, "supports", names)
+      :error -> sets
+    end
+  end
+
   # The screens document the call reads, decoded and admitted: the one
   # `opts[:screens]` supplies, or the fixture.
   @spec screens_document(keyword()) ::
@@ -926,7 +1002,7 @@ defmodule StatifierExamples.Signup.Journey do
   defp screens_document(opts) do
     document = Keyword.get_lazy(opts, :screens, &Screens.document/0)
 
-    case Screens.admit(document) do
+    case Screens.admit(document, sets: Keyword.get(opts, :sets, [])) do
       {:ok, admitted} -> {:ok, {document, admitted}}
       {:error, reason} -> {:error, {:screens_document, reason}}
     end
@@ -1019,8 +1095,11 @@ defmodule StatifierExamples.Signup.Journey do
   # Every `myapp.step` in the Path configures exactly the buttons and the
   # questions of the screen it names (the moduledoc's "A screens document
   # the caller supplies"). A step whose screen is undeclared is
-  # `declares_path_screens/2`'s, which runs first.
-  @spec steps_agree(screens(), Document.t()) ::
+  # `declares_path_screens/2`'s, which runs first. An element of a kind of
+  # one of `sets` counts as a question here: the Journey page's renderer
+  # hands its form value on under its key, so a step records it as it
+  # records an answer (the moduledoc's "The sets of element types").
+  @spec steps_agree(screens(), Document.t(), [module()]) ::
           :ok
           | {:error,
              {:steps_disagree,
@@ -1031,12 +1110,14 @@ defmodule StatifierExamples.Signup.Journey do
                  | :question_not_on_screen
                  | :question_not_configured, String.t()}
               ]}}
-  defp steps_agree({document, _admitted}, path) do
+  defp steps_agree({document, _admitted}, path, sets) do
+    kinds = Enum.flat_map(sets, &Map.keys(&1.types()))
+
     disagreements =
       for %Block{type: "myapp.step"} = block <- Document.blocks(path),
           config = step_config(block),
           %{nodes: nodes} <- [Screens.screen(document, Map.get(config, "screen", ""))],
-          disagreement <- step_disagreements(block.id, config, nodes),
+          disagreement <- step_disagreements(block.id, config, nodes, kinds),
           do: disagreement
 
     case disagreements do
@@ -1057,10 +1138,10 @@ defmodule StatifierExamples.Signup.Journey do
 
   defp step_config(%Block{config: config}), do: config
 
-  @spec step_disagreements(Block.id(), map(), [Screens.node_doc()]) ::
+  @spec step_disagreements(Block.id(), map(), [Screens.node_doc()], [String.t()]) ::
           [{Block.id(), atom(), String.t()}]
-  defp step_disagreements(id, config, nodes) do
-    on_screen = screen_names(nodes)
+  defp step_disagreements(id, config, nodes, kinds) do
+    on_screen = screen_names(nodes, kinds)
     buttons = names(Map.get(config, "buttons"))
     questions = names(Map.get(config, "responses"))
 
@@ -1082,9 +1163,10 @@ defmodule StatifierExamples.Signup.Journey do
   # The button outcomes and the question keys on a screen, a container's
   # children included at any depth (a variant's candidates), in document
   # order and each once.
-  @spec screen_names([Screens.node_doc()]) :: %{buttons: [String.t()], questions: [String.t()]}
-  defp screen_names(nodes) do
-    found = Enum.flat_map(nodes, &screen_name/1)
+  @spec screen_names([Screens.node_doc()], [String.t()]) ::
+          %{buttons: [String.t()], questions: [String.t()]}
+  defp screen_names(nodes, kinds) do
+    found = Enum.flat_map(nodes, &screen_name(&1, kinds))
 
     %{
       buttons: for({:button, name} <- found, uniq: true, do: name),
@@ -1092,23 +1174,26 @@ defmodule StatifierExamples.Signup.Journey do
     }
   end
 
-  @spec screen_name(Screens.node_doc()) :: [{:button | :question, String.t()}]
-  defp screen_name(%{"type" => "button", "outcome" => outcome}) when is_binary(outcome),
+  @spec screen_name(Screens.node_doc(), [String.t()]) :: [{:button | :question, String.t()}]
+  defp screen_name(%{"type" => "button", "outcome" => outcome}, _kinds) when is_binary(outcome),
     do: [{:button, outcome}]
 
-  defp screen_name(%{"type" => type, "key" => key} = node_doc) when is_binary(type) do
-    own = if String.ends_with?(type, "_question"), do: [{:question, key}], else: []
-    own ++ children(node_doc)
+  defp screen_name(%{"type" => type, "key" => key} = node_doc, kinds) when is_binary(type) do
+    answers = String.ends_with?(type, "_question") or type in kinds
+    own = if answers, do: [{:question, key}], else: []
+    own ++ children(node_doc, kinds)
   end
 
-  defp screen_name(node_doc), do: children(node_doc)
+  defp screen_name(node_doc, kinds), do: children(node_doc, kinds)
 
-  @spec children(Screens.node_doc()) :: [{:button | :question, String.t()}]
-  defp children(%{"elements" => inner}) when is_list(inner),
-    do: Enum.flat_map(inner, &screen_name/1)
+  @spec children(Screens.node_doc(), [String.t()]) :: [{:button | :question, String.t()}]
+  defp children(%{"elements" => inner}, kinds) when is_list(inner),
+    do: Enum.flat_map(inner, &screen_name(&1, kinds))
 
-  defp children(%{"nodes" => inner}) when is_list(inner), do: Enum.flat_map(inner, &screen_name/1)
-  defp children(_leaf), do: []
+  defp children(%{"nodes" => inner}, kinds) when is_list(inner),
+    do: Enum.flat_map(inner, &screen_name(&1, kinds))
+
+  defp children(_leaf, _kinds), do: []
 
   # A view with a screen in it, as an error-shaped answer for `submit/3`:
   # pressing a button on an execution that has moved on is not a validation

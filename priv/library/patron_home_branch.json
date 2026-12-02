@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "id": "bdoc_patron_home_branch",
+  "revision": 1,
+  "metadata": {
+    "name": "Patron home branch",
+    "description": "A new patron gives their name and picks the branch they collect holds from, in two myapp.step blocks over priv/library/patron_home_branch_screens.json. The second screen shows the library's own branch picker, so a client is handed it only where it names library.kinds/1.",
+    "domain": "library"
+  },
+  "datamodel": [
+    {
+      "id": "responses",
+      "description": "What the steps collected, keyed by element key. Each myapp.step writes responses.<key> for the keys it names, from the press that finished it."
+    }
+  ],
+  "root": {
+    "type": "core.sequence",
+    "id": "blk_phb_root",
+    "type_version": 1,
+    "slots": {
+      "body": [
+        {
+          "type": "myapp.step",
+          "id": "blk_phb_patron",
+          "type_version": 2,
+          "config": {
+            "screen": "home_branch_patron",
+            "buttons": ["patron_given"],
+            "responses": ["first_name", "family_name"]
+          }
+        },
+        {
+          "type": "myapp.step",
+          "id": "blk_phb_branch",
+          "type_version": 2,
+          "config": {
+            "screen": "home_branch_pick",
+            "buttons": ["branch_picked"],
+            "responses": ["home_branch"]
+          }
+        }
+      ]
+    }
+  }
+}
