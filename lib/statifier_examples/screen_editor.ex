@@ -16,9 +16,16 @@ defmodule StatifierExamples.ScreenEditor do
   the screen itself (`key`, `title`, and an `elements` slot), and the
   element types `heading`, `text`, `text_question`, `choice_question`,
   `boolean_question`, `secret_question`, `button`, `variant`, `image`,
-  `divider` and `link`. Their fields are spelled as the document spells
+  `divider`, `link`, `group` and `row`. Their fields are spelled as the document spells
   them, but for the few the walk turns back into the document's shape
   (`StatifierExamples.ScreenEditor.Walk`). `registrations/0` lists them.
+
+  `group` and `row` nest elements: each holds its elements in an
+  `elements` slot, as a screen does, and a row's elements sit side by side.
+  A row writes `align` and `justify`, and an element placed in a row writes
+  its `weight` there, the share of the row it asks for
+  (`StatifierExamples.ScreenEditor.Group`,
+  `StatifierExamples.ScreenEditor.Row`).
 
   A text question's date and time formats are choices of its `format`
   field, and a slider is its `style` hint with a numeric format, `min`,
@@ -61,9 +68,11 @@ defmodule StatifierExamples.ScreenEditor do
     Button,
     ChoiceQuestion,
     Divider,
+    Group,
     Heading,
     Image,
     Link,
+    Row,
     Screen,
     SecretQuestion,
     Text,
@@ -85,7 +94,9 @@ defmodule StatifierExamples.ScreenEditor do
     {"myapp.screens.variant", Variant},
     {"myapp.screens.image", Image},
     {"myapp.screens.divider", Divider},
-    {"myapp.screens.link", Link}
+    {"myapp.screens.link", Link},
+    {"myapp.screens.group", Group},
+    {"myapp.screens.row", Row}
   ]
 
   @doc """
@@ -120,7 +131,7 @@ defmodule StatifierExamples.ScreenEditor do
   @doc """
   The values the screen editor offers for the hints a renderer reads - a
   choice question's and a text question's `style`, an image's `size` and
-  `fit`, and a link's `style` - each as an open list, so a renderer's own
+  `fit`, a link's `style` and a group's `style` - each as an open list, so a renderer's own
   name can still be typed.
   """
   @spec field_candidates() :: %{optional({String.t(), String.t()}) => term()}
@@ -152,7 +163,8 @@ defmodule StatifierExamples.ScreenEditor do
            {"banner", "Banner"}
          ]},
       {"myapp.screens.image", "fit"} => {:open, [{"contain", "Contain"}, {"cover", "Cover"}]},
-      {"myapp.screens.link", "style"} => {:open, [{"inline", "Inline"}, {"button", "Button"}]}
+      {"myapp.screens.link", "style"} => {:open, [{"inline", "Inline"}, {"button", "Button"}]},
+      {"myapp.screens.group", "style"} => {:open, [{"card", "Card"}, {"plain", "Plain"}]}
     }
   end
 end

@@ -64,6 +64,39 @@ defmodule StatifierExamplesWeb.RegistrationJourneyLiveTest do
     assert has_element?(live, ~s(input[type="range"][name="items_at_once"][step="1"]))
   end
 
+  # Sabotage: dropped "myapp.screens.row" from the walk's containers; the
+  # row was walked with no elements, riddler refused the document, the
+  # page named no Path it could run and this went red, then reverted from
+  # a copy.
+  test "the details screen draws the address as a titled group holding a row", %{conn: conn} do
+    {:ok, live, _html} = live(conn, @path)
+    live |> element("#start-journey") |> render_click()
+
+    group = ~s(fieldset[data-riddler-element="group"]) <> key("address_group")
+    row = ~s([data-riddler-element="row"]) <> key("address_row")
+
+    assert has_element?(live, group)
+    assert has_element?(live, group <> " legend", "Your address")
+    assert has_element?(live, group <> " " <> row)
+    assert has_element?(live, row <> ~s( > [data-riddler-weight="2"] input[name="city"]))
+    assert has_element?(live, row <> ~s( > [data-riddler-weight="1"] input[name="postal_code"]))
+  end
+
+  # Sabotage: took the import of riddler_live_view's stylesheet out of
+  # assets/css/app.css; the import assertion went red, then reverted from
+  # a copy.
+  test "the app's stylesheet imports riddler_live_view's, so a row is drawn side by side" do
+    css = File.read!("assets/css/app.css")
+    import = ~s(@import "../../deps/riddler_live_view/priv/static/riddler_live_view.css";)
+
+    assert css =~ import
+
+    imported =
+      Path.expand("../../deps/riddler_live_view/priv/static/riddler_live_view.css", "assets/css")
+
+    assert File.regular?(imported)
+  end
+
   # The component types the ticked box as `true` before the host sees it,
   # which riddler's check of a boolean question requires.
   #

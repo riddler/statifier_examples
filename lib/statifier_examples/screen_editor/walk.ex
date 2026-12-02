@@ -13,9 +13,10 @@ defmodule StatifierExamples.ScreenEditor.Walk do
   The document's root is `core.sequence` and its `body` holds the screens
   in order (`StatifierExamples.ScreenEditor`, "The palette"). Each screen
   is a `myapp.screens.screen` block whose `elements` slot holds its
-  elements in order, and a `myapp.screens.variant` holds its candidates
-  the same way. The walk follows those slots, so a screen's elements come
-  out in the order they sit in the slot.
+  elements in order. A `myapp.screens.variant` holds its candidates the
+  same way, and a `myapp.screens.group` and a `myapp.screens.row` hold the
+  elements nested in them. The walk follows those slots, so a screen's
+  elements come out in the order they sit in the slot.
 
   ## What it answers
 
@@ -43,6 +44,10 @@ defmodule StatifierExamples.ScreenEditor.Walk do
     * a question's `checks` rows, `code: condition => message`, become
       `[%{"condition" => condition, "code" => code, "message" => message}]`
       in order (`StatifierExamples.ScreenEditor.Element.checks/1`);
+    * an element's `weight`, written as text, becomes a number; where
+      the element sits decides nothing here, and a weight on an element
+      that is not a row's is riddler's to refuse when the document is
+      admitted (`document.weight_outside_row`);
     * a button's `writes` rows, `responses.<path>=value`, become the map
       `%{"responses.<path>" => ["const", value]}`. The value is read as
       JSON when it is JSON - `3`, `true`, `["a", "b"]`, `"12"` - and as
@@ -67,7 +72,7 @@ defmodule StatifierExamples.ScreenEditor.Walk do
 
   @prefix "myapp.screens."
   @screen @prefix <> "screen"
-  @variant @prefix <> "variant"
+  @containers Enum.map(~w(variant group row), &(@prefix <> &1))
   @dated ScreenEditor.TextQuestion.dated_formats()
 
   @typedoc "One block the walk cannot turn into the document, and why."
@@ -111,17 +116,17 @@ defmodule StatifierExamples.ScreenEditor.Walk do
     end
   end
 
-  defp walk_element(%Block{type: @variant} = block) do
-    with {:ok, elements} <- elements(block) do
-      {:ok, block |> base(["key", "condition"]) |> Map.put("elements", elements)}
+  defp walk_element(%Block{type: type} = block) when type in @containers do
+    with {:ok, element} <- block |> base(declared(block)) |> convert(block.id),
+         {:ok, elements} <- elements(block) do
+      {:ok, Map.put(element, "elements", elements)}
     end
   end
 
   defp walk_element(%Block{type: @prefix <> _name = type} = block) when type != @screen do
     case Map.fetch(modules(), type) do
-      {:ok, module} ->
-        keys = Enum.map(module.config_schema(block.config), & &1.key)
-        block |> base(keys) |> convert(block.id)
+      {:ok, _module} ->
+        block |> base(declared(block)) |> convert(block.id)
 
       :error ->
         unknown(block)
@@ -129,6 +134,10 @@ defmodule StatifierExamples.ScreenEditor.Walk do
   end
 
   defp walk_element(block), do: unknown(block)
+
+  # The fields `block`'s type declares, in its order.
+  defp declared(%Block{type: type, config: config}),
+    do: modules() |> Map.fetch!(type) |> then(& &1.config_schema(config)) |> Enum.map(& &1.key)
 
   defp unknown(%Block{id: id, type: type}),
     do: {:error, [{id, "#{type} is not an element type a screen holds"}]}
@@ -146,7 +155,7 @@ defmodule StatifierExamples.ScreenEditor.Walk do
   # The fields the editor writes in a shape of its own, turned back into
   # the document's, one at a time; the first that cannot be is the refusal.
   defp convert(element, id) do
-    [&options/1, &bounds/1, &step/1, &checks/1, &writes/1]
+    [&options/1, &bounds/1, &step/1, &weight/1, &checks/1, &writes/1]
     |> Enum.reduce_while({:ok, element}, fn step, {:ok, acc} ->
       case step.(acc) do
         {:ok, acc} -> {:cont, {:ok, acc}}
@@ -206,6 +215,15 @@ defmodule StatifierExamples.ScreenEditor.Walk do
   end
 
   defp step(element), do: {:ok, element}
+
+  defp weight(%{"weight" => text} = element) when is_binary(text) do
+    case number(element, "weight", text) do
+      {:cont, answer} -> answer
+      {:halt, {:error, _bound}} -> {:error, "a weight is a number above zero, or blank for none"}
+    end
+  end
+
+  defp weight(element), do: {:ok, element}
 
   defp checks(%{"checks" => rows} = element) do
     case ScreenEditor.Element.checks(List.wrap(rows)) do
